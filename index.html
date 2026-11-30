@@ -202,6 +202,7 @@
       <p class="note" style="line-height:1.9">扫描范围：24 只大盘股 + 你的持仓和关注 ｜ 60 天内到期 ｜ 盘中约每小时更新一次，收盘后再更新一次，延迟约 15 分钟<br>
         异动条件：成交量 ≥ 5 倍原有持仓（或原持仓 &lt; 100 张、成交 ≥ 500 张）｜ 金额 ≥ 25 万美元 ｜ 虚值 ≥ 2% ｜ 期权价格 ≥ 0.10 美元<br>
         倍数 = 成交张数 ÷ 原有持仓张数（原持仓为前一交易日数据）｜ 买卖推测：最新成交价靠近卖价 = 偏买入，靠近买价 = 偏卖出，只看最后一笔，仅供参考<br>
+        推测方向：买 Call、卖 Put = 偏多 ｜ 买 Put、卖 Call = 偏空 ｜ 买卖不确定 = 方向不明；顶部标签的颜色按推测方向加权的张数决定<br>
         🔁 = 最近 3 次扫描日里至少 2 天出现异动 ｜ ★ = 你的持仓或关注 ｜ 期权异动只说明有人下了大注，不说明押的方向一定对<br>
         免责声明：仅为个人观点，不构成投资建议</p>
     </div>
@@ -554,30 +555,34 @@ function loadScreen(){
 }
 
 /* 期权异动（uoa.json） */
-const UOA_COLS = [["t","代码"],["type","类型"],["strike","行权价"],["exp","到期日"],["dte","剩余天数"],["vol","成交张数"],["oi","原持仓"],["x","倍数"],["otm","离现价"],["prem","金额"],["side","买卖推测"],["st","该股状态"]];
+const UOA_COLS = [["t","代码"],["type","Call/Put"],["strike","行权价"],["exp","到期日"],["dte","剩余天数"],["vol","成交张数"],["oi","原持仓"],["x","倍数"],["otm","离现价"],["prem","金额"],["side","买卖推测"],["dir","推测方向"],["st","该股状态"]];
 let uoaData = null, uoaSort = ["x", -1];
+/* 方向要看 买/卖 + Call/Put：买Call、卖Put = 偏多；买Put、卖Call = 偏空；买卖不确定 = 方向不明 */
+const uoaDir = r => !r.side ? 0 : (r.type === "call") === (r.side === "buy") ? 1 : -1;
 const wan = v => v >= 1e8 ? (v / 1e8).toFixed(1) + "亿" : v >= 1e4 ? (v / 1e4).toFixed(1) + "万" : String(v);
 function renderUoa(){
   const d = uoaData, [k, dir] = uoaSort, info = Object.fromEntries(d.summary.map(s => [s.t, s]));
   const mine = new Set([...holds, ...shorts, ...opts].map(h => h.t).concat(watch));
   const star = t => mine.has(t) ? '<span title="你的持仓或关注" style="color:#f7a600">★</span>' : "";
-  const tags = d.summary.length ? d.summary.map(s => { const up = s.call >= s.put;
-      return `<button class="tag ${up ? "bull" : "bear"}" onclick="openChart('${s.t}')"><b>${s.t}</b>${star(s.t)}${s.rep ? " 🔁" : ""}　涨 ${wan(s.call)} · 跌 ${wan(s.put)}</button>`; }).join("")
+  const lean = {}; d.rows.forEach(r => { lean[r.t] = (lean[r.t] || 0) + uoaDir(r) * r.vol; });   // 按推测方向加权的张数
+  const tags = d.summary.length ? d.summary.map(s => { const l = lean[s.t] || 0;
+      return `<button class="tag ${l > 0 ? "bull" : l < 0 ? "bear" : ""}" onclick="openChart('${s.t}')"><b>${s.t}</b>${star(s.t)}${s.rep ? " 🔁" : ""}　Call ${wan(s.call)} · Put ${wan(s.put)}${l > 0 ? "　偏多" : l < 0 ? "　偏空" : ""}</button>`; }).join("")
     : '<span class="note">今天暂无符合条件的异动</span>';
   const cell = (r, c) => {
     if (c === "t") return `<a onclick="openChart('${r.t}')">${r.t}</a>${star(r.t)}${info[r.t] && info[r.t].rep ? " 🔁" : ""}`;
-    if (c === "type") return `<b class="${r.type === "call" ? "bull" : "bear"}">${r.type === "call" ? "看涨" : "看跌"}</b>`;
+    if (c === "type") return `<b>${r.type === "call" ? "Call" : "Put"}</b>`;
+    if (c === "dir") { const x = uoaDir(r); return x > 0 ? '<b class="bull">偏多</b>' : x < 0 ? '<b class="bear">偏空</b>' : '<span style="color:#aaa">不明</span>'; }
     if (c === "strike") return kpx(r.strike);
     if (c === "exp") return r.exp.slice(5);
     if (c === "vol" || c === "oi") return r[c].toLocaleString("en-US");
     if (c === "x") return `<b>${r.x >= 100 ? Math.round(r.x) : r.x} 倍</b>`;
     if (c === "otm") return `${r.otm > 0 ? "+" : ""}${r.otm}%`;
     if (c === "prem") return wan(r.prem) + " 美元";
-    if (c === "side") return r.side === "buy" ? '<span class="bull">偏买入</span>' : r.side === "sell" ? '<span class="bear">偏卖出</span>' : '<span style="color:#aaa">不确定</span>';
+    if (c === "side") return r.side === "buy" ? "偏买入" : r.side === "sell" ? "偏卖出" : '<span style="color:#aaa">不确定</span>';
     if (c === "st") { const s = info[r.t]; return s ? `<span class="${s.bull ? "bull" : "bear"}">${s.bull ? "站上" : "跌破"}BBI ${s.pct > 0 ? "+" : ""}${s.pct}%</span> ${sigTag(s)}` : ""; }
     return r[c];
   };
-  const val = (r, c) => c === "st" ? (info[r.t] || {}).pct : c === "side" ? r.side : r[c];
+  const val = (r, c) => c === "st" ? (info[r.t] || {}).pct : c === "dir" ? uoaDir(r) : r[c];
   const rows = [...d.rows].sort((a, b) => { const x = val(a, k), y = val(b, k); return (x > y ? 1 : x < y ? -1 : 0) * dir; });
   $("uoaBody").innerHTML = `<div class="breadth">扫描 ${d.n} 只 ｜ 有异动 ${d.summary.length} 只 ｜ 异动合约 ${d.rows.length} 个</div>
     <div style="margin:0 4px 8px">${tags}</div>
