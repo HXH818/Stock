@@ -286,7 +286,7 @@
       <p class="note" style="line-height:1.9">做多出场：价格跌 5% 止损 ｜ 涨 10% 止盈 ｜ 平均K线红 + 跌破BBI + MACD死叉 同时成立 = 信号清仓（均按日线收盘判断）<br>
         做空出场：价格涨 5% 止损 ｜ 跌 10% 止盈 ｜ 平均K线绿 + 站上BBI + MACD金叉 同时成立 = 信号平仓；借券利息和分红未计入<br>
         期权出场：买 Call / Put 亏 50% 止损、赚 100% 止盈、剩 7 天提醒 ｜ 借方价差 亏 50% 止损、赚到最大盈利的 50% 止盈、剩 7 天提醒 ｜ 贷方价差 亏损达收入的 2 倍止损、赚到收入的 50% 止盈、剩 21 天提醒 ｜ 看涨类用做多信号、看跌类用做空信号平仓<br>
-        期权报价为买卖中间价，延迟约 15 分钟；价格、盈亏均为每股，金额 = 每股 × 张数 × 100<br>
+        期权报价为买卖中间价，延迟约 15 分钟；没有买卖报价的合约按相邻合约的隐含波动率估算，标"估"；价格、盈亏均为每股，金额 = 每股 × 张数 × 100<br>
         同一代码同一方向多次开仓自动合并：开仓价为加权平均成本，止损/止盈按平均成本计算，天数从第一次买入算起（鼠标悬停看每一笔）<br>
         持仓明细只保存在本机浏览器，换电脑或清理浏览器数据前请先"导出备份"<br>
         免责声明：仅为个人观点，不构成投资建议</p>
@@ -812,9 +812,41 @@ function exitSig(d, bull){   // 标的的 D 规则出场信号：看涨仓位 = 
   const red = hc[n-1] <= ho[n-1], below = c[n-1] < b, dead = dif[n-1] < dea[n-1];
   return bull ? (red && below && dead) : (!red && !below && !dead);
 }
+/* 报价缺失（买价/卖价为 0，或没有这个行权价）时的估算：
+   同一到期日里，每个行权价取虚值一边（行权价 ≥ 现价用 Call，< 现价用 Put）有买卖报价的合约，反推隐含波动率；
+   按行权价线性插值得到目标合约的波动率，再用 Black-Scholes 算价格（无风险利率 4%）。这样算出的价格标"估" */
+const ncdf = x => { const t = 1 / (1 + 0.3275911 * Math.abs(x) / Math.SQRT2);
+  const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x / 2);
+  return x >= 0 ? (1 + y) / 2 : (1 - y) / 2; };
+function bsPrice(cp, S, K, T, v, r = 0.04){
+  if (T <= 0 || v <= 0) return Math.max(0, cp === "c" ? S - K : K - S);
+  const d1 = (Math.log(S / K) + (r + v * v / 2) * T) / (v * Math.sqrt(T)), d2 = d1 - v * Math.sqrt(T);
+  return cp === "c" ? S * ncdf(d1) - K * Math.exp(-r * T) * ncdf(d2) : K * Math.exp(-r * T) * ncdf(-d2) - S * ncdf(-d1);
+}
+function ivOf(cp, S, K, T, p){
+  let lo = 0.01, hi = 5; if (!(bsPrice(cp, S, K, T, lo) < p && p < bsPrice(cp, S, K, T, hi))) return null;
+  for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (bsPrice(cp, S, K, T, m) > p) hi = m; else lo = m; }
+  return (lo + hi) / 2;
+}
+function ivCurve(q, T){
+  const pts = {};
+  for (const side of ["c", "p"]) for (const [k, x] of Object.entries(q[side] || {})) {
+    const K = +k; if (x[0] > 0 && x[1] > 0 && (side === "c") === (K >= q.spot)) { const v = ivOf(side, q.spot, K, T, (x[0] + x[1]) / 2); if (v) pts[K] = v; }
+  }
+  return Object.entries(pts).map(([k, v]) => [+k, v]).sort((a, b) => a[0] - b[0]);
+}
+function optQuote(q, side, K, T, curve){
+  const x = (q[side] || {})[String(K)];
+  if (x && x[0] > 0 && x[1] > 0) return {p: (x[0] + x[1]) / 2, est: false};
+  if (!curve.length) return x ? {p: x[2], est: true} : null;
+  const lo = curve.filter(a => a[0] <= K).pop(), hi = curve.find(a => a[0] >= K);
+  const v = lo && hi && hi[0] !== lo[0] ? lo[1] + (hi[1] - lo[1]) * (K - lo[0]) / (hi[0] - lo[0]) : (lo || hi)[1];
+  return {p: bsPrice(side, q.spot, K, T, v), est: true};
+}
 function analyzeOpt(o, q, und){
-  const T = OT[o.type], px = (side, k) => { const x = (q[side] || {})[String(k)]; if (!x) return null;
-    const [bid, ask, last] = x; return bid > 0 && ask > 0 ? (bid + ask) / 2 : last; };
+  const Tm = Math.max(dteOf(o.exp), 1) / 365, curve = ivCurve(q, Tm);
+  let est = false;
+  const T = OT[o.type], px = (side, k) => { const r = optQuote(q, side, k, Tm, curve); if (!r) return null; if (r.est) est = true; return r.p; };
   const lo = o.k1, hi = o.k2, w = hi - lo;
   let val;
   if (o.type === "C") val = px("c", lo);
@@ -835,7 +867,7 @@ function analyzeOpt(o, q, und){
   else if (takeHit) { act = "✓ 止盈平仓"; cls = "bull"; }
   else if (und && exitSig(und, T.bull)) { act = "⚠ 信号平仓"; cls = "bear"; }
   else if (dte <= R.dte) { act = `⏰ 剩 ${dte} 天`; cls = "bear"; }
-  return {val, pl, amt, pct, maxP, maxL, be, dte, spot: und ? und.c[und.c.length - 1] : q.spot, act, cls};
+  return {val, pl, amt, pct, maxP, maxL, be, dte, spot: und ? und.c[und.c.length - 1] : q.spot, act, cls, est};
 }
 const optRows = () => Promise.all(opts.map(async o => {
   const get = u => fetch(u + "?t=" + Date.now()).then(r => r.ok ? r.json() : null).catch(() => null);
@@ -853,13 +885,14 @@ function optTable(rows){
       <td>${o.qty}</td><td>${usd0(o.price * 100)} ${T.debit ? "付" : "收"}</td>`;   // 每张金额 = 每股 × 100
     const btn = `<button class="mini" onclick="sellOpt(${i}, ${a ? a.val.toFixed(2) : o.price})">平仓</button><button class="mini" style="color:#999" onclick="delOpt(${i})">删除</button>`;
     if (!a) return `<tr>${head5}<td colspan="7" class="note" style="margin:0">报价生成中…（约 1–2 分钟后刷新）</td><td>${btn}</td></tr>`;
-    return `<tr>${head5}<td>${usd0(a.val * 100)}</td>
+    return `<tr>${head5}<td>${usd0(a.val * 100)}${a.est ? '<sup style="color:#f7a600" title="部分合约没有买卖报价，按相邻合约的隐含波动率估算">估</sup>' : ""}</td>
       <td class="${a.pl >= 0 ? "bull" : "bear"}"><b>${sgn(a.pct)}%</b></td><td class="${a.amt >= 0 ? "bull" : "bear"}">${money(a.amt)}</td>
       <td>${m(a.maxP && a.maxP * o.qty)}/${money(a.maxL * o.qty * 100)}</td><td>${usd1(a.be)}</td><td>${a.spot ? usd1(a.spot) : "—"}</td>
       <td class="act ${a.cls}">${a.act}</td><td>${btn}</td></tr>`;
   }).join("")}</tbody></table>`;
 }
 async function loadOpts(){
+  opts.sort((a, b) => a.exp.localeCompare(b.exp) || a.t.localeCompare(b.t)); LS.set("opts", opts);   // 按到期日排序，同一天按标的
   const rows = await optRows();
   let pl = 0, todo = 0; rows.forEach(({a}) => { if (a) { pl += a.amt; if (a.act !== "持有") todo++; } });
   $("sumO").innerHTML = rows.length ? `${rows.length} 笔 · 盈亏 <b class="${pl >= 0 ? "bull" : "bear"}">${money(pl)}</b>` : "";

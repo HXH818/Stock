@@ -3,7 +3,7 @@
 #   收盘后（美东 17:00 以后，工作日）：每天一条总结（大盘、今日信号、持仓）
 # 需要的 Secrets：TELEGRAM_TOKEN、TELEGRAM_CHAT_ID；持仓来自 HOLDINGS（网页自动加密上传）
 # 注意：仓库是公开的，Actions 日志也公开，所以这里绝不打印持仓内容
-import glob, hashlib, json, os
+import glob, hashlib, json, math, os
 import numpy as np
 import pandas as pd
 import requests
@@ -96,15 +96,50 @@ def exit_sig(d, bull):
     red, below, dead = hc[-1] <= ho[-1], c[-1] < bbi[-1], dif[-1] < dea[-1]
     return (red and below and dead) if bull else (not red and not below and not dead)
 
+# 报价缺失时的估算：用同一到期日其他有买卖报价的合约反推隐含波动率，插值后按 Black-Scholes 计算（与网页一致）
+R = 0.04
+def ncdf(x): return 0.5 * (1 + math.erf(x / math.sqrt(2)))
+def bs(cp, S, K, T, v):
+    if T <= 0 or v <= 0: return max(0.0, S - K if cp == "c" else K - S)
+    d1 = (math.log(S / K) + (R + v * v / 2) * T) / (v * math.sqrt(T)); d2 = d1 - v * math.sqrt(T)
+    return S * ncdf(d1) - K * math.exp(-R * T) * ncdf(d2) if cp == "c" else K * math.exp(-R * T) * ncdf(-d2) - S * ncdf(-d1)
+def iv_of(cp, S, K, T, p):
+    lo, hi = 0.01, 5.0
+    if not (bs(cp, S, K, T, lo) < p < bs(cp, S, K, T, hi)): return None
+    for _ in range(60):
+        m = (lo + hi) / 2
+        if bs(cp, S, K, T, m) > p: hi = m
+        else: lo = m
+    return (lo + hi) / 2
+def iv_curve(q, T):
+    """每个行权价取虚值那一边（K>现价用 Call，K<现价用 Put）有买卖报价的合约，反推隐含波动率"""
+    S, pts = q["spot"], {}
+    for side in ("c", "p"):
+        for k, x in q[side].items():
+            K = float(k)
+            if x[0] > 0 and x[1] > 0 and ((side == "c") == (K >= S)):
+                v = iv_of(side, S, K, T, (x[0] + x[1]) / 2)
+                if v: pts[K] = v
+    return sorted(pts.items())
+def quote(q, side, K, T, curve):
+    x = q[side].get(("%f" % K).rstrip("0").rstrip("."))
+    if x and x[0] > 0 and x[1] > 0: return (x[0] + x[1]) / 2, False
+    if not curve: return (x[2], True) if x else (None, True)
+    lo = [p for p in curve if p[0] <= K]; hi = [p for p in curve if p[0] >= K]
+    if lo and hi and hi[0][0] != lo[-1][0]:
+        (k1, v1), (k2, v2) = lo[-1], hi[0]; v = v1 + (v2 - v1) * (K - k1) / (k2 - k1)
+    else: v = (lo[-1] if lo else hi[0])[1]
+    return bs(side, q["spot"], K, T, v), True
+
 def analyze_opt(o, today):
     q = load(f"charts/opt/{o['t']}_{o['exp']}.json")
     if not q: return None
     name, bull, debit, legs = OT[o["type"]]
+    dte0 = (pd.Timestamp(o["exp"]) - pd.Timestamp(today)).days
+    T = max(dte0, 1) / 365
+    curve = iv_curve(q, T)
     def px(side, k):
-        x = q[side].get(kkey(k))
-        if not x: return None
-        bid, ask, last = x
-        return (bid + ask) / 2 if bid > 0 and ask > 0 else last
+        return quote(q, side, k, T, curve)[0]
     lo, hi = float(o["k1"]), float(o["k2"] or 0)
     t = o["type"]
     legs_px = {"C": (("c", lo),), "P": (("p", lo),), "BC": (("c", lo), ("c", hi)), "BP": (("p", hi), ("p", lo)),
