@@ -1103,6 +1103,8 @@ function addSym(s){
 }
 function removeSym(t){ watch = watch.filter(x => x !== t); save(); renderWatch(); }
 setInterval(renderWatch, 5 * 60 * 1000);   // 每 5 分钟刷新一次
+// 持仓页开着时，每 5 分钟自动重读一次数据（只读仓库里后台已生成的文件，后台仍是每 30 分钟更新）
+setInterval(() => { if ($("v-hold").classList.contains("on") && !document.hidden) loadHold(); }, 5 * 60 * 1000);
 
 document.querySelector(".tabs").onclick = e => {
   const p = e.target.dataset.pane; if (!p) return;
