@@ -125,7 +125,10 @@ def analyze_opt(o, today):
     elif d and len(d["c"]) >= 30 and exit_sig(d, bull): act = "⚠ 信号平仓"
     elif dte <= dte_warn: act = f"⏰ 剩 {dte} 天"
     else: act = "持有"
-    nm = f"{o['t']} {name} {o['exp'][5:]} {kkey(lo)}" + (f"/{kkey(hi)}" if legs == 2 else "")
+    L, H = kkey(lo), kkey(hi)
+    legs_txt = {"C": f"买{L}Call", "P": f"买{L}Put", "BC": f"买{L}Call/卖{H}Call", "BP": f"买{H}Put/卖{L}Put",
+                "BuP": f"卖{H}Put/买{L}Put", "BeC": f"卖{L}Call/买{H}Call"}[t]
+    nm = f"{o['t']} {'做多' if bull else '做空'}：{legs_txt} {o['exp']}"
     return {"side": "O", "t": nm, "last": val, "day": None, "pnl": pl / price * 100, "amt": pl * qty * 100, "act": act, "dte": dte}
 
 def positions():
