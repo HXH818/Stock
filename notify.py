@@ -65,7 +65,7 @@ RULE = {"single": (1.0, -0.5, 7), "debit": (0.5, -0.5, 7), "credit": (0.5, -2.0,
 def kkey(k): return ("%f" % float(k)).rstrip("0").rstrip(".")   # 与网页 String(数字) 一致，如 680、682.5
 
 def fetch_chains(opts, today):
-    """把持仓用到的 标的 + 到期日 的期权链存到 charts/opt/（现价 ±40% 以内的行权价），不需要的旧文件删掉"""
+    """把持仓用到的 标的 + 到期日 的期权链存到 charts/opt/（全部行权价），不需要的旧文件删掉"""
     import yfinance as yf
     os.makedirs("charts/opt", exist_ok=True)
     need = {(o["t"], o["exp"]) for o in opts}
@@ -79,7 +79,6 @@ def fetch_chains(opts, today):
             spot = float(tk.history(period="5d")["Close"].dropna().iloc[-1])
             ch = tk.option_chain(exp)
             def pack(df):
-                df = df[(df["strike"] >= spot * 0.6) & (df["strike"] <= spot * 1.4)]
                 return {kkey(r.strike): [float(r.bid or 0), float(r.ask or 0), float(r.lastPrice or 0)] for r in df.itertuples()}
             with open(f"charts/opt/{t}_{exp}.json", "w", encoding="utf-8") as f:
                 json.dump({"t": t, "exp": exp, "spot": round(spot, 2), "c": pack(ch.calls), "p": pack(ch.puts)}, f)
