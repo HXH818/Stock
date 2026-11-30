@@ -266,9 +266,11 @@
       <div class="hbox" id="addBoxO">
         <label>标的 <input id="fOT" placeholder="如 SPY" style="width:70px"></label>
         <label>类型 <select id="fOY" onchange="optForm()">
-          <option value="C">买看涨期权（Call）</option><option value="P">买看跌期权（Put）</option>
-          <option value="BC">牛市看涨价差（Bull Call，付钱）</option><option value="BP">熊市看跌价差（Bear Put，付钱）</option>
-          <option value="BuP">牛市看跌价差（Bull Put，收钱）</option><option value="BeC">熊市看涨价差（Bear Call，收钱）</option></select></label>
+          <option value="C">买 Call</option><option value="P">买 Put</option>
+          <option value="BC">牛市看涨价差 Bull Call：买低 Call + 卖高 Call（付钱）</option>
+          <option value="BP">熊市看跌价差 Bear Put：买高 Put + 卖低 Put（付钱）</option>
+          <option value="BuP">牛市看跌价差 Bull Put：卖高 Put + 买低 Put（收钱）</option>
+          <option value="BeC">熊市看涨价差 Bear Call：卖低 Call + 买高 Call（收钱）</option></select></label>
         <label>到期日 <input id="fOE" type="date"></label>
         <label>行权价 <input id="fOK1" type="number" step="0.5" style="width:70px"></label>
         <label id="fOK2w" style="display:none">另一个行权价 <input id="fOK2" type="number" step="0.5" style="width:70px"></label>
@@ -793,7 +795,10 @@ const OT = {
   BuP: {n: "牛市看跌价差", bull: true,  debit: false, legs: 2},
   BeC: {n: "熊市看涨价差", bull: false, debit: false, legs: 2}};
 const OPT_RULE = {single: {take: 1.0, stop: -0.5, dte: 7}, debit: {take: 0.5, stop: -0.5, dte: 7}, credit: {take: 0.5, stop: -2.0, dte: 21}};
-const optName = o => `${o.t} ${OT[o.type].n} ${o.exp.slice(5)} ${OT[o.type].legs > 1 ? `${o.k1}/${o.k2}` : o.k1}`;
+/* 每条腿写清楚：卖 35P / 买 30P */
+const optLegs = o => ({C: `买 ${o.k1}C`, P: `买 ${o.k1}P`, BC: `买 ${o.k1}C / 卖 ${o.k2}C`, BP: `买 ${o.k2}P / 卖 ${o.k1}P`,
+                       BuP: `卖 ${o.k2}P / 买 ${o.k1}P`, BeC: `卖 ${o.k1}C / 买 ${o.k2}C`})[o.type];
+const optName = o => `${o.t} ${OT[o.type].n} ${o.exp.slice(5)} ${optLegs(o)}`;
 const dteOf = exp => Math.round((new Date(exp + "T16:00:00") - new Date(todayNY() + "T16:00:00")) / 864e5);
 function exitSig(d, bull){   // 标的的 D 规则出场信号：看涨仓位 = 平均K线红 + 跌破BBI + MACD死叉；看跌仓位反过来
   const c = d.c, n = c.length, m3 = smaA(c,3), m6 = smaA(c,6), m12 = smaA(c,12), m24 = smaA(c,24);
@@ -840,7 +845,7 @@ function optTable(rows){
   if (!rows.length) return `<table class="sc hold">${head}<tbody><tr><td colspan="13" class="note" style="text-align:center">还没有期权仓位，点右上"＋ 开期权"录入</td></tr></tbody></table>`;
   const m = v => v == null ? "不限" : money(v * 100);
   return `<table class="sc hold">${head}<tbody>${rows.map(({o, a}, i) => {
-    const nm = `<a onclick="openChart('${o.t}')">${o.t}</a> ${OT[o.type].n} ${o.exp.slice(5)} ${OT[o.type].legs > 1 ? `${o.k1}/${o.k2}` : o.k1}`;
+    const nm = `<a onclick="openChart('${o.t}')">${o.t}</a> ${OT[o.type].n} ${o.exp.slice(5)} <span style="color:#666">${optLegs(o)}</span>`;
     const btn = `<button class="mini" onclick="sellOpt(${i}, ${a ? a.val.toFixed(2) : o.price})">平仓</button><button class="mini" style="color:#999" onclick="delOpt(${i})">删除</button>`;
     if (!a) return `<tr><td>${nm}</td><td>${o.date}</td><td>${o.price.toFixed(2)}${OT[o.type].debit ? "" : " 收"}</td><td>${o.qty}</td><td colspan="8" class="note" style="margin:0">报价生成中…（约 1–2 分钟后刷新）</td><td>${btn}</td></tr>`;
     return `<tr><td>${nm}</td><td>${o.date}</td><td>${o.price.toFixed(2)}${OT[o.type].debit ? "" : " 收"}</td><td>${o.qty}</td><td>${a.val.toFixed(2)}</td>
@@ -857,7 +862,7 @@ async function loadOpts(){
   return {n: rows.length, pl, todo};
 }
 function optForm(){ const t = $("fOY").value; $("fOK2w").style.display = OT[t].legs > 1 ? "" : "none";
-  $("fOPl").textContent = OT[t].debit ? "开仓价（每股付出）" : "开仓价（每股收入）"; }
+  $("fOPl").textContent = OT[t].debit ? "开仓价（每股付出，每张 $140 填 1.40）" : "开仓价（每股收入，每张 $200 填 2.00）"; }
 async function addOpt(){
   const msg = $("addMsgO"), t = $("fOT").value.trim().toUpperCase().replace(/^.*:/, ""), type = $("fOY").value, exp = $("fOE").value, date = $("fDO").value;
   let k1 = parseFloat($("fOK1").value), k2 = parseFloat($("fOK2").value);
@@ -866,6 +871,7 @@ async function addOpt(){
   if (!t || !exp || !date || !(k1 > 0) || (two && !(k2 > 0)) || !(price > 0) || !(qty > 0)) { msg.textContent = "请把各项填完整"; return; }
   if (two && k1 > k2) [k1, k2] = [k2, k1];
   if (two && k1 === k2) { msg.textContent = "两个行权价不能相同"; return; }
+  if (two && price >= k2 - k1) { msg.textContent = `开仓价要填每股价格，并且小于两个行权价之差 ${k2 - k1}（例如每张收到 $200，填 2.00）`; return; }
   opts.push({id: Date.now(), t, type, exp, k1, k2: two ? k2 : null, qty, price, date}); LS.set("opts", opts);
   ["fOK1","fOK2","fOP"].forEach(id => $(id).value = ""); msg.textContent = `已添加 ${t} ${OT[type].n}`;
   loadHold();
@@ -906,7 +912,7 @@ async function loadReview(){
       (rs.length > ok.length ? `<br><span class="note" style="margin:0">${rs.filter(x => !x.a).map(x => x.h.t).join("、")} 数据生成中…</span>` : "");
   };
   const oRows = await optRows();
-  const optPart = oRows.length ? `<b>期权</b><br>` + oRows.map(({o, a}) => `${dirTag("O")}${tagBtn(o.t, a && a.pl >= 0 ? "bull" : "bear")} ${OT[o.type].n} ${o.exp.slice(5)} ${OT[o.type].legs > 1 ? `${o.k1}/${o.k2}` : o.k1}　` +
+  const optPart = oRows.length ? `<b>期权</b><br>` + oRows.map(({o, a}) => `${dirTag("O")}${tagBtn(o.t, a && a.pl >= 0 ? "bull" : "bear")} ${OT[o.type].n} ${o.exp.slice(5)} ${optLegs(o)}　` +
     (a ? `累计 <span class="${a.pl >= 0 ? "bull" : "bear"}">${sgn(a.pct)}%（${money(a.amt)}）</span>　剩 ${a.dte} 天　→ <b class="act ${a.cls}">${a.act}</b>` : '<span class="note" style="margin:0">报价生成中…</span>')).join("<br>") : "";
   const parts = [rowsL.length ? part(rowsL, "L") : "", rowsS.length ? part(rowsS, "S") : "", optPart].filter(Boolean);
   const holdHtml = !parts.length ? '<span class="note" style="margin:0">还没有持仓</span>' :
