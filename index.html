@@ -141,7 +141,7 @@
   .hsub{font-size:14px;margin:18px 4px 6px}
   .hsec{display:flex;align-items:center;gap:10px;margin:14px 4px 6px}
   .hsec h3{font-size:15px;margin:0} .hsec small{font-size:12px;color:#666;font-weight:400} .hsec .btn{margin-left:auto}
-  .hwrap{height:376px;overflow-y:auto;border:1px solid #eef0f3;border-radius:6px;margin:0 4px}
+  .hwrap{min-height:206px;flex-shrink:0;border:1px solid #eef0f3;border-radius:6px;margin:0 4px}   /* 至少留 5 行的位置，多了自动变高 */
   table.sc.hold tr{height:34px}
   .dir{display:inline-block;font-size:11px;font-weight:700;color:#fff;border-radius:3px;padding:0 4px;margin-right:4px}
   .dir.L{background:#089981} .dir.S{background:#f23645} .dir.O{background:#8e44ad}
@@ -252,16 +252,6 @@
         <span id="addMsgL" class="hmsg"></span>
       </div>
       <div class="hwrap" id="listL"></div>
-      <div class="hsec"><h3>做空 <small id="sumS"></small></h3><button class="btn" onclick="openAdd('S')">＋ 开空仓</button></div>
-      <div class="hbox" id="addBoxS">
-        <label>代码 <input id="fTS" placeholder="如 NVDA" style="width:90px"></label>
-        <label>开仓日期 <input id="fDS" type="date"></label>
-        <label>开仓价 <input id="fPS" type="number" step="0.01" style="width:90px"></label>
-        <label>股数 <input id="fNS" type="number" step="1" style="width:80px"></label>
-        <button class="btn" onclick="addHold('S')">保存</button>
-        <span id="addMsgS" class="hmsg"></span>
-      </div>
-      <div class="hwrap" id="listS"></div>
       <div class="hsec"><h3>期权 <small id="sumO"></small></h3><button class="btn" onclick="openAdd('O')">＋ 开期权</button></div>
       <div class="hbox" id="addBoxO">
         <label>标的 <input id="fOT" placeholder="如 SPY" style="width:70px"></label>
@@ -281,6 +271,16 @@
         <span id="addMsgO" class="hmsg"></span>
       </div>
       <div class="hwrap" id="listO"></div>
+      <div class="hsec"><h3>做空 <small id="sumS"></small></h3><button class="btn" onclick="openAdd('S')">＋ 开空仓</button></div>
+      <div class="hbox" id="addBoxS">
+        <label>代码 <input id="fTS" placeholder="如 NVDA" style="width:90px"></label>
+        <label>开仓日期 <input id="fDS" type="date"></label>
+        <label>开仓价 <input id="fPS" type="number" step="0.01" style="width:90px"></label>
+        <label>股数 <input id="fNS" type="number" step="1" style="width:80px"></label>
+        <button class="btn" onclick="addHold('S')">保存</button>
+        <span id="addMsgS" class="hmsg"></span>
+      </div>
+      <div class="hwrap" id="listS"></div>
       <h3 class="hsub">历史交易</h3>
       <div id="histList"></div>
       <p class="note" style="line-height:1.9">做多出场：价格跌 5% 止损 ｜ 涨 10% 止盈 ｜ 平均K线红 + 跌破BBI + MACD死叉 同时成立 = 信号清仓（均按日线收盘判断）<br>
