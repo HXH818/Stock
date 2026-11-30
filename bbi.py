@@ -207,4 +207,10 @@ if __name__ == "__main__":
         options.main()
     except Exception as e:
         print("失败: 期权", e)
+    # 期权异动扫描（约每小时一次，写入 uoa.json）
+    try:
+        import uoa
+        uoa.main()
+    except Exception as e:
+        print("失败: 期权异动", e)
     print(json.dumps({k: out[k] for k in ("updated", "items")}, ensure_ascii=False, indent=1))
