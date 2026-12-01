@@ -1,4 +1,4 @@
-# 由 GitHub Actions 定时运行：计算 ES/NQ 的日线和 4H BBI、11 个板块 ETF 的日线 BBI、VIX，写入 data.json
+# 由 GitHub Actions 定时运行：计算 ES/NQ 的日线和 4H BBI、行业板块和热点赛道 ETF 的日线 + 4H BBI（4H 含早盘和盘后）、VIX，写入 data.json
 # 同时保存 K 线数据到 charts/，供网页画 K 线 + BBI + MACD 图
 # BBI = (MA3 + MA6 + MA12 + MA24) / 4；价格 > BBI 为偏多，< BBI 为偏空
 import json, os
@@ -78,8 +78,8 @@ def ha_signal(k, look=3):
         return last, len(c) - 1 - last_i
     return "", None
 
-def ohlc(tk, period, interval, key=None):
-    k = yf.Ticker(tk).history(period=period, interval=interval)[["Open", "High", "Low", "Close"]].dropna()
+def ohlc(tk, period, interval, key=None, prepost=False):
+    k = yf.Ticker(tk).history(period=period, interval=interval, prepost=prepost)[["Open", "High", "Low", "Close"]].dropna()
     if k.index.tz is not None:
         k.index = k.index.tz_convert(TZ)
     if interval == "1d" and key:
@@ -167,9 +167,17 @@ if __name__ == "__main__":
                    "nl": bool(y["Low"].iloc[-1] <= y["Low"].iloc[:-1].min())}     # 今天创 52 周新低
             w52["young"] = len(h) < 240                       # 上市不足一年：52 周位置按上市以来计算
             sig, age = ha_signal(h)
+            # 4H：1 小时线（含早盘 4:00–9:30、盘后 16:00–20:00）从 4:00 起每 4 小时一根：4–8、8–12、12–16、16–20
+            h4, r4 = None, None
+            try:
+                h4 = to_4h(ohlc(tk, "60d", "1h", prepost=True), (4, 0))
+                if len(h4) >= 30: r4 = summarize(h4["Close"])
+            except Exception as e:
+                print("4H 失败:", tk, e)
             out[group].append({"ticker": tk, "name": name, **r, **w52, "new": r["bull"] and r["bars"] == 1, "sig": sig, "sig_age": age,
-                               "aum": aum.get(tk)})
-            save_chart(tk, {"t": tk, "name": name + suffix, **pack(h)})
+                               "aum": aum.get(tk), "h4": r4})
+            save_chart(tk, {"t": tk, "name": name + suffix, "frames": {"日线": pack(h), "4H": pack(h4, intraday=True)}} if r4
+                       else {"t": tk, "name": name + suffix, **pack(h)})
         except Exception as e:
             print("失败:", tk, e)
 
