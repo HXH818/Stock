@@ -98,16 +98,17 @@
   .bchead a{margin-left:auto;color:#2962ff;cursor:pointer;font-size:13px}
   #bc{flex:1;min-height:620px}
   .bclegend{font-size:12px;color:#888;margin:6px 4px}
-  .sechead,.secrow{display:grid;grid-template-columns:56px 76px minmax(120px,1.3fr) 70px 104px 104px 92px 70px minmax(150px,1fr) 140px 76px;align-items:center;column-gap:12px;padding:0 10px}
+  .sechead,.secrow{display:grid;grid-template-columns:56px 76px minmax(190px,1.3fr) 104px 104px 92px 70px minmax(150px,1fr) 140px 76px;align-items:center;column-gap:12px;padding:0 10px}
   .secrow .aum{text-align:right;font-size:13px;color:#555} .secrow .aum.small{color:#f23645;font-weight:700}
   .sechead{font-size:12px;color:#999;padding-bottom:8px;border-bottom:1px solid #e5e7eb}
   .secrow{height:44px;border-bottom:1px solid #f0f1f3;cursor:pointer}
   .secrow .bar{height:12px}
-  .sechead>:nth-child(10),.secrow>:nth-child(10){padding-left:18px}
+  .sechead>:nth-child(9),.secrow>:nth-child(9){padding-left:18px}
   .secrow .px{text-align:right;font-size:14px;color:#111}
-  .sechead>:nth-child(9),.secrow>:nth-child(9){padding-left:20px}
+  .sechead>:nth-child(8),.secrow>:nth-child(8){padding-left:20px}
   .secrow .h4{font-size:13px;white-space:nowrap}
-  .sechead>:nth-child(5),.secrow>:nth-child(5){padding-left:16px}
+  .sechead>:nth-child(4),.secrow>:nth-child(4){padding-left:16px}
+  .secrow .bv{text-align:center;font-size:13px;font-weight:700;line-height:1;margin-bottom:3px}
   .secrow:hover{background:#f8faff}
   .dist sup{color:#999;margin-left:1px}
   .sig{display:inline-block;font-size:12px;font-weight:700;padding:1px 7px;border-radius:4px;border:1px solid}
@@ -483,15 +484,15 @@ function aumCell(v){
 /* 板块追踪：行业板块 + 热点赛道（日线 BBI） */
 function secBlock(list){
   if (!list || !list.length) return "";
-  const head = `<div class="sechead"><span>代码</span><span>名称</span><span style="text-align:center">BBI偏离</span><span style="text-align:right">偏离</span><span>日线状态</span><span>4H</span><span>信号</span><span style="text-align:right">收盘价</span><span style="text-align:center">52周位置</span><span>距高/低点</span><span style="text-align:right">资产规模</span></div>`;
+  const head = `<div class="sechead"><span>代码</span><span>名称</span><span style="text-align:center">BBI偏离</span><span>日线状态</span><span>4H</span><span>信号</span><span style="text-align:right">收盘价</span><span style="text-align:center">52周位置</span><span>距高/低点</span><span style="text-align:right">资产规模</span></div>`;
   return head + [...list].sort((a, b) => b.pct - a.pct).map(s => {
     const col = s.bull ? "#089981" : "#f23645", w = Math.min(Math.abs(s.pct), RANGE) / RANGE * 50;
     const nearHi = s.pos >= 0.5, dist = nearHi ? `距高点 ${s.from_hi}%` : `距低点 +${s.from_lo}%`;
     const yg = s.young ? "（上市不足一年，按上市以来计算）" : "";
     return `<div class="secrow" onclick="openChart('${s.ticker}')">
       <span class="code">${s.ticker}</span><span class="nm">${s.name}</span>
-      <div class="bar"><div class="mid"></div><div class="fillb" style="${s.pct >= 0 ? "right" : "left"}:50%;width:${w}%;background:${col}"></div></div>
-      <span class="val ${s.bull ? "bull" : "bear"}" style="font-size:15px;text-align:right">${s.pct > 0 ? "+" : ""}${s.pct}%</span>
+      <div><div class="bv ${s.bull ? "bull" : "bear"}">${s.pct > 0 ? "+" : ""}${s.pct}%</div>
+        <div class="bar"><div class="mid"></div><div class="fillb" style="${s.pct >= 0 ? "right" : "left"}:50%;width:${w}%;background:${col}"></div></div></div>
       <span class="st ${s.bull ? "bull" : "bear"}">${s.bull ? "偏多" : "偏空"} ${s.bars} 天${s.new ? '<span class="star">★新</span>' : ""}</span>
       ${h4Cell(s.h4)}
       <span>${sigTag(s)}</span>
