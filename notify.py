@@ -238,6 +238,25 @@ def main():
                    f"盘中数据，按日线收盘确认\n<a href=\"{SITE}\">打开网站</a>")
             if send(msg): st["sent"].append(key)
 
+    # 4H 翻转提醒（行业板块 + 热点赛道）：只看已走完的 4H K 线；只推和日线方向相反的翻转；同一根只推一次
+    d = load("data.json", {})
+    hits = []
+    for x in d.get("sectors", []) + d.get("themes", []):
+        r = (x.get("h4") or {}).get("done")
+        if not r or r["bars"] != 1 or r["bull"] == x["bull"]: continue          # 不是刚翻转，或与日线同向
+        end = pd.Timestamp(r["end"], tz=TZ)
+        if (now - end).total_seconds() > 2 * 3600: continue                    # 只提醒 2 小时内刚走完的那根
+        key = f"h4|{x['ticker']}|{r['end']}"
+        if key in st["sent"]: continue
+        hits.append((key, x, r))
+    if hits:
+        lines = ["<b>⏱ 4H 翻转（与日线相反）</b>"]
+        for key, x, r in hits:
+            lines.append(f"{'🟢' if r['bull'] else '🔴'} {x['ticker']} {x['name']}：4H {'翻多' if r['bull'] else '翻空'} {pct(r['pct'])}，"
+                         f"日线仍{'偏多' if x['bull'] else '偏空'} {x['bars']} 天 → {'可能要转强' if r['bull'] else '可能要转弱'}")
+        lines.append(f"（{hits[0][2]['end'][5:]} 收的这根 4H）\n<a href=\"{SITE}\">打开网站</a>")
+        if send("\n".join(lines)): st["sent"] += [k for k, _, _ in hits]
+
     # 收盘总结：工作日 17:00 以后一次；手动运行时勾选“立即发送”可随时发
     if force or (wd < 5 and hm >= 17 * 60 and st.get("summary") != today):
         if send(summary(pos)) and not force: st["summary"] = today
