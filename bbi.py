@@ -171,7 +171,14 @@ if __name__ == "__main__":
             h4, r4 = None, None
             try:
                 h4 = to_4h(ohlc(tk, "60d", "1h", prepost=True), (4, 0))
-                if len(h4) >= 30: r4 = summarize(h4["Close"])
+                if len(h4) >= 30:
+                    r4 = summarize(h4["Close"])
+                    # 已走完的 4H K 线（时间段 4–8、8–12、12–16、16–20 的结束时间 ≤ 现在），给 Telegram 提醒用
+                    t0 = h4.index.normalize() + pd.Timedelta(hours=4)
+                    end = t0 + ((h4.index - t0) // pd.Timedelta(hours=4) + 1) * pd.Timedelta(hours=4)
+                    done = h4[end <= now]
+                    if len(done) >= 30:
+                        r4["done"] = {**summarize(done["Close"]), "end": end[end <= now][-1].strftime("%Y-%m-%d %H:%M")}
             except Exception as e:
                 print("4H 失败:", tk, e)
             out[group].append({"ticker": tk, "name": name, **r, **w52, "new": r["bull"] and r["bars"] == 1, "sig": sig, "sig_age": age,
