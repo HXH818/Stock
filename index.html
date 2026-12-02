@@ -283,7 +283,7 @@
         <label>行权价 <input id="fOK1" type="number" step="0.5" style="width:70px"></label>
         <label id="fOK2w" style="display:none">另一个行权价 <input id="fOK2" type="number" step="0.5" style="width:70px"></label>
         <label>张数 <input id="fON" type="number" step="1" value="1" style="width:50px"></label>
-        <label><span id="fOPl">开仓价（每股付出）</span> <input id="fOP" type="number" step="0.01" style="width:70px"></label>
+        <label><span id="fOPl">成本（每张付出 $）</span> <input id="fOP" type="number" step="1" style="width:70px" placeholder="如 140"></label>
         <label>开仓日期 <input id="fDO" type="date"></label>
         <button class="btn" onclick="addOpt()">保存</button>
         <span id="addMsgO" class="hmsg"></span>
@@ -304,7 +304,7 @@
       <p class="note" style="line-height:1.9">做多出场：价格跌 5% 止损 ｜ 涨 10% 止盈 ｜ 平均K线红 + 跌破BBI + MACD死叉 同时成立 = 信号清仓（均按日线收盘判断）<br>
         做空出场：价格涨 5% 止损 ｜ 跌 10% 止盈 ｜ 平均K线绿 + 站上BBI + MACD金叉 同时成立 = 信号平仓；借券利息和分红未计入<br>
         期权出场：买 Call / Put 亏 50% 止损、赚 100% 止盈、剩 7 天提醒 ｜ 借方价差 亏 50% 止损、赚到最大盈利的 50% 止盈、剩 7 天提醒 ｜ 贷方价差 亏损达收入的 2 倍止损、赚到收入的 50% 止盈、剩 21 天提醒 ｜ 看涨类用做多信号、看跌类用做空信号平仓<br>
-        期权报价为买卖中间价，延迟约 15 分钟；没有买卖报价的合约按相邻合约的隐含波动率估算，标"估"；价格、盈亏均为每股，金额 = 每股 × 张数 × 100<br>
+        期权报价为买卖中间价，延迟约 15 分钟；没有买卖报价的合约按相邻合约的隐含波动率估算，标"估"；成本、现价和录入的价格都是每张的金额（每股价格 × 100）<br>
         同一代码同一方向多次开仓自动合并：开仓价为加权平均成本，止损/止盈按平均成本计算，天数从第一次买入算起（鼠标悬停看每一笔）<br>
         持仓明细只保存在本机浏览器，换电脑或清理浏览器数据前请先"导出备份"<br>
         免责声明：仅为个人观点，不构成投资建议</p>
@@ -946,16 +946,16 @@ async function loadOpts(){
   return {n: rows.length, pl, todo};
 }
 function optForm(){ const t = $("fOY").value; $("fOK2w").style.display = OT[t].legs > 1 ? "" : "none";
-  $("fOPl").textContent = OT[t].debit ? "开仓价（每股付出，每张 $140 填 1.40）" : "开仓价（每股收入，每张 $200 填 2.00）"; }
+  $("fOPl").textContent = OT[t].debit ? "成本（每张付出 $）" : "成本（每张收入 $）"; }
 async function addOpt(){
   const msg = $("addMsgO"), t = $("fOT").value.trim().toUpperCase().replace(/^.*:/, ""), type = $("fOY").value, exp = $("fOE").value, date = $("fDO").value;
   let k1 = parseFloat($("fOK1").value), k2 = parseFloat($("fOK2").value);
-  const price = parseFloat($("fOP").value), qty = parseInt($("fON").value);
+  const price = parseFloat($("fOP").value) / 100, qty = parseInt($("fON").value);   // 填的是每张金额（如 140），内部存每股价格（1.40）
   const two = OT[type].legs > 1;
   if (!t || !exp || !date || !(k1 > 0) || (two && !(k2 > 0)) || !(price > 0) || !(qty > 0)) { msg.textContent = "请把各项填完整"; return; }
   if (two && k1 > k2) [k1, k2] = [k2, k1];
   if (two && k1 === k2) { msg.textContent = "两个行权价不能相同"; return; }
-  if (two && price >= k2 - k1) { msg.textContent = `开仓价要填每股价格，并且小于两个行权价之差 ${k2 - k1}（例如每张收到 $200，填 2.00）`; return; }
+  if (two && price >= k2 - k1) { msg.textContent = `每张成本要小于 ${(k2 - k1) * 100}（两个行权价之差 × 100）`; return; }
   opts.push({id: Date.now(), t, type, exp, k1, k2: two ? k2 : null, qty, price, date}); LS.set("opts", opts);
   ["fOK1","fOK2","fOP"].forEach(id => $(id).value = ""); msg.textContent = `已添加 ${t} ${OT[type].n}`;
   loadHold();
@@ -965,8 +965,8 @@ async function addOpt(){
 }
 function sellOpt(i, cur){
   const o = opts[i], T = OT[o.type];
-  closeDlgShow(`平仓 ${o.t} ${optStrat(o)}　持有 ${o.qty} 张`, "平仓张数", o.qty, o.qty, `平仓价（每股${T.debit ? "卖出得到" : "买回付出"}）`, cur,
-    `价格填每股净价：每张 $${Math.round(cur * 100)} 填 ${cur}；张数默认全部`, (n, sell) => doSellOpt(i, n, sell), true);
+  closeDlgShow(`平仓 ${o.t} ${optStrat(o)}　持有 ${o.qty} 张`, "张数", o.qty, o.qty, `价格（每张${T.debit ? "卖出得到" : "买回付出"} $）`, Math.round(cur * 100),
+    "价格填每张的金额，比如 256；张数默认全部", (n, sell) => doSellOpt(i, n, sell / 100), true);   // 内部换算成每股
 }
 function doSellOpt(i, n, sell){
   const o = opts[i], T = OT[o.type];
@@ -1036,7 +1036,7 @@ function renderHist(){
   const win = r.filter(x => x.pct > 0).length, avg = r.reduce((s, x) => s + x.pct, 0) / r.length, tot = r.reduce((s, x) => s + x.pl, 0);
   $("histList").innerHTML = `<div class="breadth">共 ${r.length} 笔 ｜ 胜率 ${(win / r.length * 100).toFixed(1)}% ｜ 平均盈亏 <b class="${avg >= 0 ? "bull" : "bear"}">${sgn(avg)}%</b> ｜ 累计盈亏 <b class="${tot >= 0 ? "bull" : "bear"}">${money(tot)}</b></div>
     <table class="sc hold"><thead><tr><th>代码</th><th>开仓日</th><th>开仓价</th><th>平仓日</th><th>平仓价</th><th>股数</th><th>盈亏</th><th>盈亏金额</th><th>原因</th><th></th></tr></thead><tbody>
-    ${r.map((x, i) => `<tr><td>${dirTag(x.side)}<b>${x.t}</b></td><td>${x.date}</td><td>${x.price.toFixed(2)}</td><td>${x.sdate}</td><td>${x.sell.toFixed(2)}</td><td>${x.side === "O" ? x.shares / 100 + " 张" : x.shares}</td>
+    ${r.map((x, i) => `<tr><td>${dirTag(x.side)}<b>${x.t}</b></td><td>${x.date}</td><td>${x.side === "O" ? usd0(x.price * 100) : x.price.toFixed(2)}</td><td>${x.sdate}</td><td>${x.side === "O" ? usd0(x.sell * 100) : x.sell.toFixed(2)}</td><td>${x.side === "O" ? x.shares / 100 + " 张" : x.shares}</td>
       <td class="${x.pct >= 0 ? "bull" : "bear"}">${sgn(x.pct)}%</td><td class="${x.pl >= 0 ? "bull" : "bear"}">${money(x.pl)}</td><td>${x.why}</td>
       <td><button class="mini" style="color:#999" onclick="delHist(${i})">删除</button></td></tr>`).reverse().join("")}</tbody></table>`;
 }
@@ -1095,8 +1095,8 @@ document.addEventListener("keydown", e => { if (!$("closeDlg").classList.contain
 /* 平仓可以只平一部分：数量默认全部。部分平仓后剩下的仓位成本不变（每一笔按比例减少股数） */
 function sellHold(s, i, last, act){
   const S = s === "S", list = book(s), h = list[i];
-  closeDlgShow(`${S ? "平仓（买回）" : "卖出"} ${h.t}　持有 ${h.shares} 股`, S ? "买回股数" : "卖出股数", h.shares, h.shares,
-    S ? "买回价" : "卖出价", last.toFixed(2), "股数默认全部，改小就是部分平仓", (n, sell) => doSellHold(s, i, n, sell, act));
+  closeDlgShow(`${S ? "平仓（买回）" : "卖出"} ${h.t}　持有 ${h.shares} 股`, "股数", h.shares, h.shares,
+    "价格", last.toFixed(2), "股数默认全部，改小就是部分平仓", (n, sell) => doSellHold(s, i, n, sell, act));
 }
 function doSellHold(s, i, n, sell, act){
   const S = s === "S", list = book(s), h = list[i];
