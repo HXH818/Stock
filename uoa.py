@@ -5,6 +5,7 @@
 #     金额（成交量 × 最新价 × 100）≥ 25 万美元
 #     虚值 ≥ 2%（看涨：行权价 > 现价 × 1.02；看跌：行权价 < 现价 × 0.98）
 #     期权价格 ≥ 0.10 美元，60 天内到期
+#   排除明显错误的报价：成交 < 100 张、行权价离现价 > 50%、虚值期权价格超过 现价（看涨）或 行权价（看跌）的一半
 #   买卖推测：最新成交价在 买价—卖价 之间的位置，≥ 70% 偏买入，≤ 30% 偏卖出（只根据最后一笔，仅供参考）
 import json, math
 import pandas as pd
@@ -16,6 +17,7 @@ CORE = ["AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "TSLA", "AVGO", "AMD", 
         "MU", "INTC", "QCOM", "CRM", "COIN", "MSTR", "JPM", "LLY", "UNH", "XOM", "WMT"]
 MAX_DAYS, MAX_EXP = 60, 6
 RATIO, NEW_OI, NEW_VOL, MIN_PREM, OTM, MIN_PX = 5, 100, 500, 2.5e5, 0.02, 0.10
+MIN_VOL, MAX_OTM = 100, 0.5   # 排除雅虎的错误报价：成交不足 100 张、或行权价离现价超过 50% 的合约
 
 def load(path, default):
     try:
@@ -61,6 +63,8 @@ def scan(t, today):
                 if not (vol >= RATIO * oi or (oi < NEW_OI and vol >= NEW_VOL)): continue
                 if prem < MIN_PREM or last < MIN_PX: continue
                 if (kind == "call" and otm < OTM) or (kind == "put" and otm > -OTM): continue
+                if vol < MIN_VOL or abs(otm) > MAX_OTM: continue
+                if last > (spot if kind == "call" else k) * 0.5: continue          # 虚值期权的价格不可能这么高：报价有误
                 rows.append({"t": t, "type": kind, "strike": k, "exp": e, "dte": dte, "vol": int(vol), "oi": int(oi),
                              "x": round(vol / max(oi, 1), 1), "prem": round(prem), "otm": round(otm * 100, 1),
                              "side": side_guess(last, num(r.bid), num(r.ask)), "iv": round(num(r.impliedVolatility) * 100)})
