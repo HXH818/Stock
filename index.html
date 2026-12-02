@@ -147,6 +147,12 @@
   #rvNote{width:calc(100% - 8px);margin:0 4px;height:120px;border:1px solid #e5e7eb;border-radius:8px;padding:8px;font:inherit;font-size:13px;resize:vertical;box-sizing:border-box}
   .hsub{font-size:14px;margin:18px 4px 6px}
   .hsec{display:flex;align-items:center;gap:10px;margin:14px 4px 6px}
+  .dlgbg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.25);z-index:50;align-items:center;justify-content:center} .dlgbg.on{display:flex}
+  .dlg{background:#fff;border-radius:8px;padding:16px 18px;min-width:340px;box-shadow:0 6px 24px rgba(0,0,0,.2);font-size:14px}
+  .dlg h4{margin:0 0 12px;font-size:15px} .dlg label{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:8px 0}
+  .dlg input{width:120px;border:1px solid #d1d5db;border-radius:4px;padding:5px 8px;font-size:14px} .dlg .hmsg{min-height:16px}
+  .dlgbtn{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
+  #holdMsg:empty{display:none} #setBox+.hsec{margin-top:0}   /* 做多栏目紧跟在汇总下面 */
   .hsec h3{font-size:15px;margin:0} .hsec small{font-size:12px;color:#666;font-weight:400} .hsec .btn{margin-left:auto}
   .hwrap{min-height:206px;flex-shrink:0;border:1px solid #eef0f3;border-radius:6px;margin:0 4px}   /* 至少留 5 行的位置，多了自动变高 */
   table.sc.hold tr{height:34px}
@@ -247,7 +253,7 @@
           <input type="file" id="impFile" accept=".json" style="display:none" onchange="importHold(this)">
         </span>
       </div>
-      <div id="holdMsg" class="hmsg" style="margin:0 4px 6px"></div>
+      <div id="holdMsg" class="hmsg" style="margin:0 4px"></div>
       <div class="hbox" id="setBox">
         <div>GitHub 令牌（只保存在这台电脑的浏览器里，用来把新股票代码加入计算清单）：</div>
         <input id="tokIn" type="password" placeholder="github_pat_..." style="width:360px">
@@ -340,6 +346,16 @@
   </div>
 </div>
 <div id="mark"></div>
+<!-- 平仓对话框：数量和价格一起填 -->
+<div id="closeDlg" class="dlgbg" onclick="if(event.target===this)closeDlgHide()">
+  <div class="dlg">
+    <h4 id="cdTitle"></h4>
+    <label><span id="cdQl"></span><input id="cdQ" type="number" step="any"></label>
+    <label><span id="cdPl"></span><input id="cdP" type="number" step="0.01"></label>
+    <div id="cdHint" class="hmsg"></div>
+    <div class="dlgbtn"><button class="hb" onclick="closeDlgHide()">取消</button><button class="btn" onclick="closeDlgOk()">确定</button></div>
+  </div>
+</div>
 
 <script>
 /* ========= 常改的设置 ========= */
@@ -746,11 +762,12 @@ const holdRows = (s = "L") => Promise.all(book(s).map(async h => {
         return {h, a, name: d.name}; }
   catch(e){ return {h, a: null}; }
 }));
-const d1Cell = r => !r ? "—" : `<span class="h4 ${r.bull ? "bull" : "bear"}" title="收盘 ${r.close} · BBI ${r.bbi}">${r.bull ? "▲" : "▼"} ${r.pct > 0 ? "+" : ""}${r.pct}%<br><small>${r.bars}天</small></span>`;
+/* 持仓表里的日线 / 4H：一行显示，▲ 在 BBI 上方、▼ 在下方 + 偏离%；4H 刚翻转的第 1 根加 ★ 标注；悬停看持续天数/根数 */
+const bbiCell = (r, unit, flip) => !r ? '<span style="color:#bbb">—</span>' : `<span class="h4 ${r.bull ? "bull" : "bear"}" title="收盘 ${r.close} · BBI ${r.bbi} · 已持续 ${r.bars} ${unit}">${r.bull ? "▲" : "▼"} ${r.pct > 0 ? "+" : ""}${r.pct}%${flip && r.bars === 1 ? `<span class="star">★${r.bull ? "翻多" : "翻空"}</span>` : ""}</span>`;
 const usd1 = v => "$" + v.toFixed(1);   // 股票成本、现价：$286.0
 const usd0 = v => "$" + Math.round(v).toLocaleString("en-US");  // 期权每张金额：$140、$1,000
 function bookTable(s, rows){   // 一个模块（做多 / 做空）的表格
-  const L = s === "L", head = `<thead><tr><th>代码</th><th>成本</th><th>股数</th><th>现价</th><th>今日</th><th>盈亏</th><th>盈亏金额</th><th>日线 BBI</th><th>4H BBI</th><th>止损 ← → 止盈</th><th>MACD</th><th>操作提示</th><th></th></tr></thead>`;
+  const L = s === "L", head = `<thead><tr><th>代码</th><th>成本</th><th>股数</th><th>现价</th><th>涨跌%</th><th>盈亏</th><th>盈亏金额</th><th>日线</th><th>4H</th><th>止损 ← → 止盈</th><th>MACD</th><th>操作提示</th><th></th></tr></thead>`;
   if (!rows.length) return `<table class="sc hold">${head}<tbody><tr><td colspan="13" class="note" style="text-align:center">还没有${L ? "多" : "空"}仓，点右上"＋ 开${L ? "多" : "空"}仓"录入</td></tr></tbody></table>`;
   return `<table class="sc hold">${head}<tbody>
     ${rows.map((r, n) => ({...r, i: n})).sort((x, y) => (y.a ? y.a.pnl : -1e9) - (x.a ? x.a.pnl : -1e9))   // 按盈亏% 从高到低，没有数据的排最后；i 保留原始位置给按钮用
@@ -758,7 +775,7 @@ function bookTable(s, rows){   // 一个模块（做多 / 做空）的表格
       <tr><td><a onclick="openHoldChart('${s}', ${i})">${h.t}</a></td><td title="${lotTip(h)}">${usd1(h.price)}${h.lots && h.lots.length > 1 ? `<sup style="color:#888">均</sup>` : ""}</td><td title="${lotTip(h)}">${h.shares}${h.lots && h.lots.length > 1 ? `<span style="color:#888;font-size:11px">（${h.lots.length}笔）</span>` : ""}</td>
       <td>${usd1(a.last)}</td><td class="${a.last >= a.prev ? "bull" : "bear"}">${sgn((a.last / a.prev - 1) * 100)}%</td>
       <td class="${a.pnl >= 0 ? "bull" : "bear"}"><b>${sgn(a.pnl)}%</b></td><td class="${a.amt >= 0 ? "bull" : "bear"}">${money(a.amt)}</td>
-      <td>${d1Cell(a.d1)}</td><td>${h4Cell(a.h4)}</td><td>${stopBar(a.pnl)}</td><td>${a.macd}</td><td class="act ${a.cls}">${a.act}</td>
+      <td>${bbiCell(a.d1, "天", false)}</td><td>${bbiCell(a.h4, "根", true)}</td><td>${stopBar(a.pnl)}</td><td>${a.macd}</td><td class="act ${a.cls}">${a.act}</td>
       <td><button class="mini" onclick="sellHold('${s}', ${i}, ${a.last}, '${a.act}')">${L ? "清仓" : "平仓"}</button><button class="mini" style="color:#999" onclick="delHold('${s}', ${i})">删除</button></td></tr>`).join("")}
     </tbody></table>`;
 }
@@ -948,10 +965,11 @@ async function addOpt(){
 }
 function sellOpt(i, cur){
   const o = opts[i], T = OT[o.type];
-  const q = prompt(`平仓 ${optName(o)}：要平多少张？（持有 ${o.qty} 张，直接确定 = 全部）`, o.qty); if (q == null) return;
-  const n = parseInt(q); if (!(n > 0) || n > o.qty) return alert(`张数要在 1 到 ${o.qty} 之间`);
-  const v = prompt(`平仓 ${n} 张：请输入平仓价（每股${T.debit ? "卖出得到" : "买回付出"}的净价，每张 $${Math.round(cur * 100)} 填 ${cur}）`, cur); if (v == null) return;
-  const sell = parseFloat(v); if (!(sell >= 0)) return alert("价格无效");
+  closeDlgShow(`平仓 ${o.t} ${optStrat(o)}　持有 ${o.qty} 张`, "平仓张数", o.qty, o.qty, `平仓价（每股${T.debit ? "卖出得到" : "买回付出"}）`, cur,
+    `价格填每股净价：每张 $${Math.round(cur * 100)} 填 ${cur}；张数默认全部`, (n, sell) => doSellOpt(i, n, sell), true);
+}
+function doSellOpt(i, n, sell){
+  const o = opts[i], T = OT[o.type];
   hist.push({side: "O", t: optName(o), date: o.date, price: o.price, sell, shares: n * 100, credit: !T.debit, sdate: todayNY(), why: n < o.qty ? "手动平仓（部分）" : "手动平仓"});
   if (n < o.qty) opts[i] = {...o, qty: o.qty - n}; else opts.splice(i, 1);
   LS.set("opts", opts); LS.set("history", hist); loadHold();
@@ -1058,13 +1076,30 @@ async function ghTrack1(t, onlyIfNew){   // t 可以是一个代码，也可以�
   if (!w.ok) throw new Error("触发计算 " + w.status);
   return "ok";
 }
-/* 平仓可以只平一部分：先问股数（默认全部），再问价格。部分平仓后剩下的仓位成本不变（每一笔按比例减少股数） */
+/* 平仓对话框：数量和价格放在一起填，确认后执行 cb(数量, 价格) */
+let closeCb = null;
+function closeDlgShow(title, qLabel, qDef, qMax, pLabel, pDef, hint, cb, intQty){
+  $("cdTitle").textContent = title; $("cdQl").textContent = qLabel; $("cdPl").textContent = pLabel; $("cdHint").textContent = hint || "";
+  $("cdQ").value = qDef; $("cdQ").step = intQty ? 1 : "any"; $("cdP").value = pDef;
+  closeCb = (q, p) => {
+    if (!(q > 0) || q > qMax + 1e-9 || (intQty && q % 1)) return `数量要在 ${intQty ? 1 : 0} 到 ${qMax} 之间`;
+    if (!(p >= 0) || isNaN(p)) return "价格无效";
+    cb(q, p); return "";
+  };
+  $("closeDlg").classList.add("on"); $("cdP").focus(); $("cdP").select();
+}
+function closeDlgHide(){ $("closeDlg").classList.remove("on"); closeCb = null; }
+function closeDlgOk(){ const err = closeCb && closeCb(parseFloat($("cdQ").value), parseFloat($("cdP").value)); if (err) $("cdHint").textContent = err; else closeDlgHide(); }
+document.addEventListener("keydown", e => { if (!$("closeDlg").classList.contains("on")) return; if (e.key === "Enter") closeDlgOk(); if (e.key === "Escape") closeDlgHide(); });
+
+/* 平仓可以只平一部分：数量默认全部。部分平仓后剩下的仓位成本不变（每一笔按比例减少股数） */
 function sellHold(s, i, last, act){
   const S = s === "S", list = book(s), h = list[i];
-  const q = prompt(`${S ? "平仓" : "卖出"} ${h.t}：要${S ? "买回" : "卖出"}多少股？（持有 ${h.shares} 股，直接确定 = 全部）`, h.shares); if (q == null) return;
-  const n = parseFloat(q); if (!(n > 0) || n > h.shares + 1e-9) return alert(`股数要在 0 到 ${h.shares} 之间`);
-  const v = prompt(`${S ? "平仓" : "卖出"} ${h.t} ${n} 股：请输入${S ? "买回价" : "卖出价"}`, last.toFixed(2)); if (v == null) return;
-  const sell = parseFloat(v); if (!(sell > 0)) return alert("价格无效");
+  closeDlgShow(`${S ? "平仓（买回）" : "卖出"} ${h.t}　持有 ${h.shares} 股`, S ? "买回股数" : "卖出股数", h.shares, h.shares,
+    S ? "买回价" : "卖出价", last.toFixed(2), "股数默认全部，改小就是部分平仓", (n, sell) => doSellHold(s, i, n, sell, act));
+}
+function doSellHold(s, i, n, sell, act){
+  const S = s === "S", list = book(s), h = list[i];
   const why = act !== "持有" ? act.replace(/^[⚠✓] /, "") : (S ? "手动平仓" : "手动卖出");
   const all = n >= h.shares - 1e-9;
   hist.push({...h, lots: undefined, shares: n, side: s, sell, sdate: todayNY(), why: all ? why : why + "（部分）"});
