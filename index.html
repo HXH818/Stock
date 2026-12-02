@@ -110,8 +110,8 @@
   .secrow .st{line-height:1.3;text-align:center} .secrow .dist{text-align:left}
   /* 两个页面用同一套固定列宽：只有"距高/低点"这一列吸收多出来的宽度，所以前面各列的位置在两个页面完全一样 */
   .sechead>:nth-child(5),.secrow>:nth-child(5){padding-left:28px}   /* 4H 前面留空 */
-  .sechead>:nth-child(8),.secrow>:nth-child(8){margin-left:40px}    /* 52周位置、距高/低点 整块往右 */
-  .sechead>:nth-child(9),.secrow>:nth-child(9){padding-left:64px}   /* 距高/低点：离 52周位置 远一点 */
+  .sechead>:nth-child(8),.secrow>:nth-child(8){margin-left:16px}    /* 52周位置往右一点 */
+  .sechead>:nth-child(9),.secrow>:nth-child(9){padding-left:28px}   /* 距高/低点：离 52周位置 远一点；本列多出的宽度留在它和资产规模之间 */
 
   .secrow .bv{text-align:center;font-size:13px;font-weight:700;line-height:1;margin-bottom:3px}
   .secrow:hover{background:#f8faff}
@@ -934,10 +934,14 @@ async function addOpt(){
   msg.textContent = res === "noToken" ? `已添加，但没有令牌：请在 ⚙ 设置里填 GitHub 令牌` : res.startsWith("err") ? `已添加，同步失败（${res.slice(4)}）` : `已添加 ${t} ${OT[type].n}，正在抓取报价，约 1–2 分钟后刷新本页`;
 }
 function sellOpt(i, cur){
-  const o = opts[i], T = OT[o.type], v = prompt(`平仓 ${optName(o)}：请输入平仓价（每股${T.debit ? "卖出得到" : "买回付出"}的净价）`, cur); if (v == null) return;
+  const o = opts[i], T = OT[o.type];
+  const q = prompt(`平仓 ${optName(o)}：要平多少张？（持有 ${o.qty} 张，直接确定 = 全部）`, o.qty); if (q == null) return;
+  const n = parseInt(q); if (!(n > 0) || n > o.qty) return alert(`张数要在 1 到 ${o.qty} 之间`);
+  const v = prompt(`平仓 ${n} 张：请输入平仓价（每股${T.debit ? "卖出得到" : "买回付出"}的净价，每张 $${Math.round(cur * 100)} 填 ${cur}）`, cur); if (v == null) return;
   const sell = parseFloat(v); if (!(sell >= 0)) return alert("价格无效");
-  hist.push({side: "O", t: optName(o), date: o.date, price: o.price, sell, shares: o.qty * 100, credit: !T.debit, sdate: todayNY(), why: "手动平仓"});
-  opts.splice(i, 1); LS.set("opts", opts); LS.set("history", hist); loadHold();
+  hist.push({side: "O", t: optName(o), date: o.date, price: o.price, sell, shares: n * 100, credit: !T.debit, sdate: todayNY(), why: n < o.qty ? "手动平仓（部分）" : "手动平仓"});
+  if (n < o.qty) opts[i] = {...o, qty: o.qty - n}; else opts.splice(i, 1);
+  LS.set("opts", opts); LS.set("history", hist); loadHold();
 }
 function delOpt(i){ if (confirm(`删除 ${optName(opts[i])} 这条记录？（录错时用；正常平仓请用"平仓"）`)) { opts.splice(i, 1); LS.set("opts", opts); loadHold(); } }
 
@@ -1041,11 +1045,19 @@ async function ghTrack1(t, onlyIfNew){   // t 可以是一个代码，也可以�
   if (!w.ok) throw new Error("触发计算 " + w.status);
   return "ok";
 }
+/* 平仓可以只平一部分：先问股数（默认全部），再问价格。部分平仓后剩下的仓位成本不变（每一笔按比例减少股数） */
 function sellHold(s, i, last, act){
-  const S = s === "S", list = book(s), h = list[i], v = prompt(`${S ? "平仓" : "清仓"} ${h.t}：请输入${S ? "买回价" : "卖出价"}`, last.toFixed(2)); if (v == null) return;
+  const S = s === "S", list = book(s), h = list[i];
+  const q = prompt(`${S ? "平仓" : "卖出"} ${h.t}：要${S ? "买回" : "卖出"}多少股？（持有 ${h.shares} 股，直接确定 = 全部）`, h.shares); if (q == null) return;
+  const n = parseFloat(q); if (!(n > 0) || n > h.shares + 1e-9) return alert(`股数要在 0 到 ${h.shares} 之间`);
+  const v = prompt(`${S ? "平仓" : "卖出"} ${h.t} ${n} 股：请输入${S ? "买回价" : "卖出价"}`, last.toFixed(2)); if (v == null) return;
   const sell = parseFloat(v); if (!(sell > 0)) return alert("价格无效");
   const why = act !== "持有" ? act.replace(/^[⚠✓] /, "") : (S ? "手动平仓" : "手动卖出");
-  hist.push({...h, side: s, sell, sdate: todayNY(), why}); list.splice(i, 1);
+  const all = n >= h.shares - 1e-9;
+  hist.push({...h, lots: undefined, shares: n, side: s, sell, sdate: todayNY(), why: all ? why : why + "（部分）"});
+  if (all) list.splice(i, 1);
+  else { const k = (h.shares - n) / h.shares;
+    list[i] = {...h, shares: +(h.shares - n).toFixed(6), lots: (h.lots || [{date: h.date, price: h.price, shares: h.shares}]).map(l => ({...l, shares: +(l.shares * k).toFixed(6)}))}; }
   setBook(s, list); LS.set("history", hist); loadHold();
 }
 function delHold(s, i){ const list = book(s); if (confirm(`删除 ${list[i].t} 这条持仓记录？（录错时用；正常平仓请用"${s === "S" ? "平仓" : "清仓"}"）`)) { list.splice(i, 1); setBook(s, list); loadHold(); } }
