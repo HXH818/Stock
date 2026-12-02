@@ -147,6 +147,9 @@
   #rvNote{width:calc(100% - 8px);margin:0 4px;height:120px;border:1px solid #e5e7eb;border-radius:8px;padding:8px;font:inherit;font-size:13px;resize:vertical;box-sizing:border-box}
   .hsub{font-size:14px;margin:18px 4px 6px}
   .hsec{display:flex;align-items:center;gap:10px;margin:14px 4px 6px}
+  .edate{font-size:14px;font-weight:700;margin:14px 4px 4px;padding-bottom:4px;border-bottom:2px solid #e5e7eb} .edate small{font-weight:400;color:#888;margin-left:6px}
+  .etab{table-layout:fixed;width:100%} .etab td,.etab th{text-align:left}
+  .ecat{display:inline-block;font-size:11px;border:1px solid #ccc;color:#666;border-radius:3px;padding:0 4px;margin-right:3px}
   .dlgbg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.25);z-index:50;align-items:center;justify-content:center} .dlgbg.on{display:flex}
   .dlg{background:#fff;border-radius:8px;padding:16px 18px;min-width:340px;box-shadow:0 6px 24px rgba(0,0,0,.2);font-size:14px}
   .dlg h4{margin:0 0 12px;font-size:15px} .dlg label{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:8px 0}
@@ -184,6 +187,7 @@
     <button data-view="theme" class="sub">热点赛道</button>
     <button data-view="screen">智能选股</button>
     <button data-view="uoa">期权异动</button>
+    <button data-view="earn">公司财报</button>
     <button data-view="cal">财经日历</button>
     <div class="cap">我的交易</div>
     <button data-view="hold">持仓</button>
@@ -329,6 +333,13 @@
     <div class="view" id="v-heat"><div id="heat" class="fill"></div></div>
     <div class="view" id="v-news"><div id="news" class="fill"></div></div>
     <div class="view" id="v-cal"><div id="cal" class="fill"></div></div>
+    <div class="view" id="v-earn">
+      <h2 class="hh" style="margin:0 4px 2px"><small id="earnUpd" style="margin-left:0;color:#111"></small></h2>
+      <div id="earnBody"><p class="note">加载中…</p></div>
+      <p class="note" style="line-height:1.9">范围：只列好公司（美国标普 500 成分股，外加台积电、阿斯麦）——优质 = 智能选股的基本面合格名单 ｜ 龙头 = 24 家美国大型公司 + 台积电、阿斯麦 ｜ 持仓/关注 = 你的持仓和关注里的标普 500 成分股 ｜ ★ = 你持有或关注<br>
+        未来 30 天，每天早上更新一次 ｜ 日期后标"待定"表示公司还没正式确认，只是预估 ｜ EPS、营收为分析师一致预期<br>
+        免责声明：仅为个人观点，不构成投资建议</p>
+    </div>
     <div class="view" id="v-videos"><div id="videoList"></div></div>
   </div>
 
@@ -586,6 +597,29 @@ function loadScreen(){
       : '<span class="runtag" style="color:#888;border:1px solid #ccc">收盘数据</span>');
     renderScreen();
   }).catch(() => { $("scBody").innerHTML = '<p class="note">还没有选股数据：请到 Actions → Update BBI → Run workflow，勾选“立即运行选股”后运行一次。</p>'; });
+}
+
+/* 财报日历（earnings.json）：按日期分组，同一天先盘前、后盘后 */
+const yi = v => v == null ? "—" : v >= 1e11 ? "$" + (v / 1e11).toFixed(1) + "千亿" : v >= 1e10 ? "$" + (v / 1e10).toFixed(1) + "百亿" : "$" + (v / 1e8).toFixed(1) + "亿";
+const WEEK = "日一二三四五六";
+async function loadEarn(){
+  const get = u => fetch(u + "?t=" + Date.now()).then(r => r.ok ? r.json() : null).catch(() => null);
+  const [d, sc] = await Promise.all([get("earnings.json"), get("screen.json")]);
+  if (!d) { $("earnBody").innerHTML = '<p class="note">还没有数据：下一次后台更新时会自动生成（每天早上一次）。</p>'; return; }
+  $("earnUpd").textContent = d.updated;
+  const st = Object.fromEntries(((sc || {}).rows || []).map(r => [r.ticker, r]));
+  const mine = new Set([...holds, ...shorts, ...opts].map(h => h.t).concat(watch));
+  const byDay = {}; d.rows.forEach(r => (byDay[r.date] = byDay[r.date] || []).push(r));
+  const head = "<tr><th>时间</th><th>代码</th><th>名称</th><th>板块</th><th>类别</th><th>EPS 预期</th><th>营收预期</th><th>BBI</th></tr>";
+  $("earnBody").innerHTML = `<div class="breadth">检查 ${d.n} 家 ｜ 未来 30 天有财报 ${d.rows.length} 家</div>` + (Object.keys(byDay).length ? Object.entries(byDay).map(([day, rs]) => {
+    const dt = new Date(day + "T12:00:00"), ten = rs.some(r => r.tentative);
+    return `<div class="edate">${day.slice(5)} 周${WEEK[dt.getDay()]}<small>${rs.length} 家${ten ? " · 部分待定" : ""}</small></div>
+      <table class="sc etab"><colgroup><col style="width:7%"><col style="width:11%"><col style="width:22%"><col style="width:12%"><col style="width:14%"><col style="width:10%"><col style="width:12%"><col style="width:12%"></colgroup><thead>${head}</thead><tbody>${rs.map(r => { const s = st[r.t];
+        return `<tr><td>${r.when || "—"}</td><td><a onclick="openChart('${r.t}')">${r.t}</a>${mine.has(r.t) ? '<span style="color:#f7a600">★</span>' : ""}${r.tentative ? ' <span class="ecat">待定</span>' : ""}</td>
+          <td>${r.name}</td><td>${SEC[r.sector] || r.sector}</td><td>${r.cats.map(c => `<span class="ecat">${c}</span>`).join("")}</td>
+          <td>${r.eps == null ? "—" : "$" + r.eps.toFixed(2)}</td><td>${yi(r.rev)}</td>
+          <td>${s ? `<span class="${s.bull ? "bull" : "bear"}">${s.bull ? "▲" : "▼"} ${s.pct > 0 ? "+" : ""}${s.pct}%</span>` : "—"}</td></tr>`; }).join("")}</tbody></table>`;
+  }).join("") : '<p class="note">未来 30 天没有符合条件的公司发财报。</p>');
 }
 
 /* 期权异动（uoa.json） */
@@ -1133,7 +1167,7 @@ function showView(v){
   if (v === "stock") drawChart();
   if (v === "home" && !loaded.home) loadBBI();
   if (v === "screen" && !loaded.screen) loadScreen();
-  if (v === "sector") loadSector("sectors"); if (v === "uoa") loadUoa();
+  if (v === "sector") loadSector("sectors"); if (v === "uoa") loadUoa(); if (v === "earn") loadEarn();
   if (v === "theme") loadSector("themes");
   if (v === "hold") loadHold(); if (v === "review") loadReview();
   if (v === "fin") widget("fin", "financials", {symbol:cur, colorTheme:"light", displayMode:"regular", isTransparent:true, locale:"zh_CN", width:"100%", height:"100%"});
