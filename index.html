@@ -759,7 +759,7 @@ let syncing = false;
 async function syncHoldings(){
   const tok = LS.get("gh_token", ""); if (!tok || syncing) return;
   const pick = l => l.map(h => ({t: h.t, date: h.date, price: h.price, shares: h.shares}));
-  const body = JSON.stringify({L: pick(holds), S: pick(shorts), O: opts.map(({t, type, exp, k1, k2, qty, price, date}) => ({t, type, exp, k1, k2, qty, price, date}))});
+  const body = JSON.stringify({L: pick(holds), S: pick(shorts), O: opts.map(({t, type, exp, k1, k2, qty, price, date}) => ({t, type, exp, k1, k2, qty, price, date})), W: watch});   // W = 关注列表，给 4H 提醒用
   if (LS.get("holdSynced", "") === body) return;          // 没有变化就不上传
   syncing = true;
   try {
@@ -1009,18 +1009,18 @@ async function addHold(s){
   setBook(s, mergeHolds([...book(s), {t, date, price, shares}]));
   ["fT","fP","fN"].forEach(id => $(id + s).value = ""); msg.textContent = `已添加 ${t}`;
   loadHold();
-  try { const r = await fetch(`charts/${t}.json?t=` + Date.now()); if (r.ok) return; } catch(e){}
+  try { const r = await fetch(`charts/${t}.json?t=` + Date.now()); if (r.ok) { ghTrack(t, true).catch(() => {}); return; } } catch(e){}   // 已有数据也要确保在 tracked.txt 里（4H 和盘中更新要用）
   const res = await ghTrack(t).catch(e => "err:" + e.message);   // 还没有这只股票的数据：加入 tracked.txt 并触发一次计算
   msg.textContent = res === "noToken" ? `已添加 ${t}，但还没有它的数据：请在 ⚙ 设置里填 GitHub 令牌，或手动把 ${t} 加进仓库的 tracked.txt`
     : res.startsWith("err") ? `已添加 ${t}，但同步代码失败（${res.slice(4)}），请检查令牌权限` : `已添加 ${t}，正在生成数据，约 1–2 分钟后刷新本页`;
 }
 /* 同时有多处要改 tracked.txt 时排队执行，避免两次写入撞车（GitHub 返回 409）；万一撞车自动重试一次 */
 let ghQueue = Promise.resolve();
-function ghTrack(t){
-  const run = () => ghTrack1(t).catch(e => /409/.test(e.message) ? ghTrack1(t) : Promise.reject(e));
+function ghTrack(t, onlyIfNew = false){   // onlyIfNew：代码都已在 tracked.txt 里时，不触发计算
+  const run = () => ghTrack1(t, onlyIfNew).catch(e => /409/.test(e.message) ? ghTrack1(t, onlyIfNew) : Promise.reject(e));
   const p = ghQueue.then(run, run); ghQueue = p.catch(() => {}); return p;
 }
-async function ghTrack1(t){   // t 可以是一个代码，也可以是代码数组
+async function ghTrack1(t, onlyIfNew){   // t 可以是一个代码，也可以是代码数组
   const want = [].concat(t);
   const tok = LS.get("gh_token", ""); if (!tok) return "noToken";
   const H = {Authorization: `Bearer ${tok}`, Accept: "application/vnd.github+json"}, url = `https://api.github.com/repos/${GH_REPO}/contents/tracked.txt`;
@@ -1034,7 +1034,7 @@ async function ghTrack1(t){   // t 可以是一个代码，也可以是代码数
     add.forEach(x => set.add(x));
     const p = await fetch(url, {method: "PUT", headers: H, body: JSON.stringify({message: `track ${add.join(" ")}`, content: btoa([...set].sort().join("\n") + "\n"), ...(sha ? {sha} : {})})});
     if (!p.ok) throw new Error("写入 " + p.status);
-  }
+  } else if (onlyIfNew) return "ok";
   const w = await fetch(`https://api.github.com/repos/${GH_REPO}/actions/workflows/bbi.yml/dispatches`, {method: "POST", headers: H, body: JSON.stringify({ref: "main"})});
   if (!w.ok) throw new Error("触发计算 " + w.status);
   return "ok";
@@ -1113,9 +1113,9 @@ async function renderWatch(){
 }
 function addSym(s){
   const t = (s || "").trim().toUpperCase().replace(/^.*:/, ""); $("wIn").value = "";
-  if (t && !watch.includes(t)) { watch.push(t); save(); wSynced = false; renderWatch(); }
+  if (t && !watch.includes(t)) { watch.push(t); save(); wSynced = false; renderWatch(); syncHoldings(); ghTrack(t, true).catch(() => {}); }
 }
-function removeSym(t){ watch = watch.filter(x => x !== t); save(); renderWatch(); }
+function removeSym(t){ watch = watch.filter(x => x !== t); save(); renderWatch(); syncHoldings(); }
 setInterval(renderWatch, 5 * 60 * 1000);   // 每 5 分钟刷新一次
 // 持仓页开着时，每 5 分钟自动重读一次数据（只读仓库里后台已生成的文件，后台仍是每 30 分钟更新）
 setInterval(() => { if ($("v-hold").classList.contains("on") && !document.hidden) loadHold(); }, 5 * 60 * 1000);
@@ -1153,6 +1153,9 @@ document.addEventListener("fullscreenchange", () => { if (!document.fullscreenEl
 
 /* 启动 */
 renderWatch();
+syncHoldings();   // 持仓或关注有变化时同步给后台（没变化就跳过）
+// 确保持仓、期权标的、关注列表都在 tracked.txt 里（后台才会算它们的日线和 4H）；都在的话什么也不做
+if (LS.get("gh_token", "")) ghTrack([...new Set([...holds, ...shorts, ...opts].map(h => h.t).concat(watch))], true).catch(() => {});
 let startView = "home"; try { startView = sessionStorage.getItem("view") || "home"; } catch(e){}
 showView(startView);
 </script>
