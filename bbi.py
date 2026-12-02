@@ -243,4 +243,10 @@ if __name__ == "__main__":
         uoa.main()
     except Exception as e:
         print("失败: 期权异动", e)
+    # 财报日历（每天一次，写入 earnings.json）
+    try:
+        import earnings
+        earnings.main()
+    except Exception as e:
+        print("失败: 财报", e)
     print(json.dumps({k: out[k] for k in ("updated", "items")}, ensure_ascii=False, indent=1))
