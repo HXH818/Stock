@@ -150,6 +150,7 @@
   .hsec h3{font-size:15px;margin:0} .hsec small{font-size:12px;color:#666;font-weight:400} .hsec .btn{margin-left:auto}
   .hwrap{min-height:206px;flex-shrink:0;border:1px solid #eef0f3;border-radius:6px;margin:0 4px}   /* 至少留 5 行的位置，多了自动变高 */
   table.sc.hold tr{height:34px}
+  table.sc.hold .h4{font-size:13px;line-height:1.3;white-space:nowrap} table.sc.hold .h4 small{font-size:12px}
   .dir{display:inline-block;font-size:11px;font-weight:700;color:#fff;border-radius:3px;padding:0 4px;margin-right:4px}
   .dir.L{background:#089981} .dir.S{background:#f23645} .dir.O{background:#8e44ad}
   .hbox select{border:1px solid #d1d5db;border-radius:4px;padding:3px 4px;font-size:13px}
@@ -729,23 +730,35 @@ function stopBar(p){
   const x = (Math.max(STOP, Math.min(TAKE, p)) - STOP) / (TAKE - STOP) * 100;
   return `<div class="stb" title="左端 ${STOP}% 止损 ｜ 右端 +${TAKE}% 止盈"><div class="z"></div><div class="dot" style="left:${x}%;background:${p >= 0 ? "#089981" : "#f23645"}"></div></div>`;
 }
+/* 收盘价相对 BBI：偏多/偏空、偏离%、已持续几根（日线 = 天，4H = 根） */
+function bbiStat(c){
+  const n = c.length; if (n < 30) return null;
+  const m3 = smaA(c,3), m6 = smaA(c,6), m12 = smaA(c,12), m24 = smaA(c,24);
+  const b = c.map((_, i) => m24[i] == null ? null : (m3[i] + m6[i] + m12[i] + m24[i]) / 4);
+  const bull = c[n-1] > b[n-1]; let bars = 0;
+  for (let i = n - 1; i >= 0 && b[i] != null && (c[i] > b[i]) === bull; i--) bars++;
+  return {bull, bars, pct: +((c[n-1] / b[n-1] - 1) * 100).toFixed(2), close: c[n-1], bbi: +b[n-1].toFixed(2)};
+}
 const holdRows = (s = "L") => Promise.all(book(s).map(async h => {
   try { const r = await fetch(`charts/${h.t}.json?t=` + Date.now()); if (!r.ok) throw 0;
-        const d = await r.json(); return {h, a: analyze(h, d.frames ? d.frames["日线"] : d, s === "S"), name: d.name}; }
+        const d = await r.json(), d1 = d.frames ? d.frames["日线"] : d, a = analyze(h, d1, s === "S");
+        a.d1 = bbiStat(d1.c); a.h4 = d.frames && d.frames["4H"] ? bbiStat(d.frames["4H"].c) : null;
+        return {h, a, name: d.name}; }
   catch(e){ return {h, a: null}; }
 }));
+const d1Cell = r => !r ? "—" : `<span class="h4 ${r.bull ? "bull" : "bear"}" title="收盘 ${r.close} · BBI ${r.bbi}">${r.bull ? "▲" : "▼"} ${r.pct > 0 ? "+" : ""}${r.pct}%<br><small>${r.bars}天</small></span>`;
 const usd1 = v => "$" + v.toFixed(1);   // 股票成本、现价：$286.0
 const usd0 = v => "$" + Math.round(v).toLocaleString("en-US");  // 期权每张金额：$140、$1,000
 function bookTable(s, rows){   // 一个模块（做多 / 做空）的表格
-  const L = s === "L", head = `<thead><tr><th>代码</th><th>开仓日</th><th>成本</th><th>股数</th><th>现价</th><th>今日</th><th>盈亏</th><th>盈亏金额</th><th>天数</th><th>止损 ← → 止盈</th><th>MACD</th><th>操作提示</th><th></th></tr></thead>`;
+  const L = s === "L", head = `<thead><tr><th>代码</th><th>成本</th><th>股数</th><th>现价</th><th>今日</th><th>盈亏</th><th>盈亏金额</th><th>日线 BBI</th><th>4H BBI</th><th>止损 ← → 止盈</th><th>MACD</th><th>操作提示</th><th></th></tr></thead>`;
   if (!rows.length) return `<table class="sc hold">${head}<tbody><tr><td colspan="13" class="note" style="text-align:center">还没有${L ? "多" : "空"}仓，点右上"＋ 开${L ? "多" : "空"}仓"录入</td></tr></tbody></table>`;
   return `<table class="sc hold">${head}<tbody>
     ${rows.map((r, n) => ({...r, i: n})).sort((x, y) => (y.a ? y.a.pnl : -1e9) - (x.a ? x.a.pnl : -1e9))   // 按盈亏% 从高到低，没有数据的排最后；i 保留原始位置给按钮用
-      .map(({h, a, i}) => !a ? `<tr><td><b>${h.t}</b></td><td>${h.date}</td><td>${usd1(h.price)}</td><td>${h.shares}</td><td colspan="8" class="note" style="margin:0">数据生成中…（新加入的股票，约 1–2 分钟后刷新）</td><td><button class="mini" onclick="delHold('${s}', ${i})">删除</button></td></tr>` : `
-      <tr><td><a onclick="openHoldChart('${s}', ${i})">${h.t}</a></td><td>${h.date}</td><td title="${lotTip(h)}">${usd1(h.price)}${h.lots && h.lots.length > 1 ? `<sup style="color:#888">均</sup>` : ""}</td><td title="${lotTip(h)}">${h.shares}${h.lots && h.lots.length > 1 ? `<span style="color:#888;font-size:11px">（${h.lots.length}笔）</span>` : ""}</td>
+      .map(({h, a, i}) => !a ? `<tr><td><b>${h.t}</b></td><td>${usd1(h.price)}</td><td>${h.shares}</td><td colspan="9" class="note" style="margin:0">数据生成中…（新加入的股票，约 1–2 分钟后刷新）</td><td><button class="mini" onclick="delHold('${s}', ${i})">删除</button></td></tr>` : `
+      <tr><td><a onclick="openHoldChart('${s}', ${i})">${h.t}</a></td><td title="${lotTip(h)}">${usd1(h.price)}${h.lots && h.lots.length > 1 ? `<sup style="color:#888">均</sup>` : ""}</td><td title="${lotTip(h)}">${h.shares}${h.lots && h.lots.length > 1 ? `<span style="color:#888;font-size:11px">（${h.lots.length}笔）</span>` : ""}</td>
       <td>${usd1(a.last)}</td><td class="${a.last >= a.prev ? "bull" : "bear"}">${sgn((a.last / a.prev - 1) * 100)}%</td>
       <td class="${a.pnl >= 0 ? "bull" : "bear"}"><b>${sgn(a.pnl)}%</b></td><td class="${a.amt >= 0 ? "bull" : "bear"}">${money(a.amt)}</td>
-      <td>${a.days}</td><td>${stopBar(a.pnl)}</td><td>${a.macd}</td><td class="act ${a.cls}">${a.act}</td>
+      <td>${d1Cell(a.d1)}</td><td>${h4Cell(a.h4)}</td><td>${stopBar(a.pnl)}</td><td>${a.macd}</td><td class="act ${a.cls}">${a.act}</td>
       <td><button class="mini" onclick="sellHold('${s}', ${i}, ${a.last}, '${a.act}')">${L ? "清仓" : "平仓"}</button><button class="mini" style="color:#999" onclick="delHold('${s}', ${i})">删除</button></td></tr>`).join("")}
     </tbody></table>`;
 }
