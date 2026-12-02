@@ -309,7 +309,7 @@
         免责声明：仅为个人观点，不构成投资建议</p>
     </div>
     <div class="view" id="v-bbi">
-      <div class="bchead"><b id="bcT"></b><span id="bcTF"></span><span id="bcInfo"></span><a id="bcTV">在我的 TradingView 中打开 →</a></div>
+      <div class="bchead"><b id="bcT"></b><span id="bcTF"></span><span id="bcInfo"></span><a id="bcTV">TradingView →</a></div>
       <div id="bc"></div>
       <div class="bclegend"><span id="bcLegBBI">BBI：<span style="color:#089981">━ 偏多</span> <span style="color:#f23645">━ 偏空</span>　</span><span style="color:#2962ff">━ DIF</span>　<span style="color:#e91e63">━ DEA</span>　MACD(12,26,9)</div>
     </div>
@@ -1098,7 +1098,8 @@ async function renderWatch(){
           return {t, px: c[n-1], pct: (c[n-1] / c[n-2] - 1) * 100}; }
     catch(e){ return {t}; }
   }));
-  rows.sort((a, b) => (b.pct ?? -1e9) - (a.pct ?? -1e9));   // 按涨跌% 从高到低，还没有数据的排最后
+  const PIN = ["SPY", "QQQ"], pin = t => { const i = PIN.indexOf(t); return i < 0 ? 99 : i; };
+  rows.sort((a, b) => pin(a.t) - pin(b.t) || (b.pct ?? -1e9) - (a.pct ?? -1e9));   // SPY、QQQ 固定在最上面，其余按涨跌% 从高到低，没有数据的排最后
   $("wList").innerHTML = rows.map(x => `<div class="wrow" onclick="openChart('${x.t}')"><b>${x.t}</b>
     ${x.px == null ? '<span style="color:#bbb">—</span><span style="color:#bbb">生成中</span>'
       : `<span>${x.px.toFixed(2)}</span><span class="${x.pct >= 0 ? "bull" : "bear"}">${x.pct >= 0 ? "+" : ""}${x.pct.toFixed(2)}%</span>`}
