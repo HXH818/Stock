@@ -238,24 +238,50 @@ def main():
                    f"盘中数据，按日线收盘确认\n<a href=\"{SITE}\">打开网站</a>")
             if send(msg): st["sent"].append(key)
 
-    # 4H 翻转提醒（行业板块 + 热点赛道）：只看已走完的 4H K 线；只推和日线方向相反的翻转；同一根只推一次
+    # 4H 翻转提醒：只看已走完的 4H K 线，只提醒 2 小时内刚走完、且是翻转后第 1 根的；同一根只推一次
+    #   持仓：4H 翻到和仓位相反的方向（做多 / 看涨期权 → 4H 翻空；做空 / 看跌期权 → 4H 翻多），不管日线
+    #   行业板块、热点赛道、关注列表：4H 和日线方向相反（由弱转强 / 由强转弱）
     d = load("data.json", {})
-    hits = []
-    for x in d.get("sectors", []) + d.get("themes", []):
-        r = (x.get("h4") or {}).get("done")
-        if not r or r["bars"] != 1 or r["bull"] == x["bull"]: continue          # 不是刚翻转，或与日线同向
-        end = pd.Timestamp(r["end"], tz=TZ)
-        if (now - end).total_seconds() > 2 * 3600: continue                    # 只提醒 2 小时内刚走完的那根
-        key = f"h4|{x['ticker']}|{r['end']}"
-        if key in st["sent"]: continue
-        hits.append((key, x, r))
-    if hits:
-        lines = ["<b>⏱ 4H 翻转（与日线相反）</b>"]
-        for key, x, r in hits:
-            lines.append(f"{'🟢' if r['bull'] else '🔴'} {x['ticker']} {x['name']}：4H {'翻多' if r['bull'] else '翻空'} {pct(r['pct'])}，"
-                         f"日线仍{'偏多' if x['bull'] else '偏空'} {x['bars']} 天 → {'可能要转强' if r['bull'] else '可能要转弱'}")
-        lines.append(f"（{hits[0][2]['end'][5:]} 收的这根 4H）\n<a href=\"{SITE}\">打开网站</a>")
-        if send("\n".join(lines)): st["sent"] += [k for k, _, _ in hits]
+    info = {x["ticker"]: {"name": x["name"], "bull": x["bull"], "bars": x["bars"], "h4": x.get("h4")} for x in d.get("sectors", []) + d.get("themes", [])}
+    for t, x in (d.get("tracked") or {}).items():
+        info[t] = {"name": x["name"], "bull": x["d1"]["bull"], "bars": x["d1"]["bars"], "h4": x.get("h4")}
+    try: hd = json.loads(os.environ.get("HOLDINGS", "") or "{}")
+    except Exception: hd = {}
+    dirs = {}                                                          # 代码 → {True 看多, False 看空}
+    for h in hd.get("L", []): dirs.setdefault(h["t"], set()).add(True)
+    for h in hd.get("S", []): dirs.setdefault(h["t"], set()).add(False)
+    for o in hd.get("O", []): dirs.setdefault(o["t"], set()).add(OT[o["type"]][1])
+    watch = set(hd.get("W", []))
+    def fresh(t):
+        r = ((info.get(t) or {}).get("h4") or {}).get("done")
+        if not r or r["bars"] != 1: return None
+        if (now - pd.Timestamp(r["end"], tz=TZ)).total_seconds() > 2 * 3600: return None
+        if f"h4|{t}|{r['end']}" in st["sent"]: return None
+        return r
+    held, other = [], []
+    for t, ds in dirs.items():
+        r = fresh(t)
+        if r and (len(ds) > 1 or r["bull"] not in ds): held.append((t, r, ds))
+    for t in [x["ticker"] for x in d.get("sectors", []) + d.get("themes", [])] + sorted(watch):
+        if t in dirs or any(t == o[0] for o in other): continue
+        r = fresh(t)
+        if r and r["bull"] != info[t]["bull"]: other.append((t, r))
+    def label(t): return t if info[t]["name"] in ("", t) else f"{t} {info[t]['name']}"
+    if held or other:
+        end = (held or other)[0][1]["end"]
+        lines = [f"<b>⏱ 4H 翻转提醒</b>（{end[5:]} 收的这根 4H）"]
+        if held:
+            lines += ["", "📌 <b>持仓预警</b>（4H 转向和仓位方向相反）"]
+            for t, r, ds in held:
+                pos_txt = "多空都有" if len(ds) > 1 else ("做多" if True in ds else "做空")
+                lines.append(f"{label(t)}（{pos_txt}）：4H {'翻多' if r['bull'] else '翻空'} {pct(r['pct'])}，日线{'偏多' if info[t]['bull'] else '偏空'}")
+        for bull, title in ((True, "🟢 <b>由弱转强</b>（4H 偏多，日线偏空）"), (False, "🔴 <b>由强转弱</b>（4H 偏空，日线偏多）")):
+            grp = [(t, r) for t, r in other if r["bull"] == bull]
+            if not grp: continue
+            lines += ["", title] + [f"{label(t)}{'（关注）' if t in watch else ''}：4H {pct(r['pct'])}，日线{'偏多' if info[t]['bull'] else '偏空'}已 {info[t]['bars']} 天" for t, r in grp]
+        lines += ["", f'<a href="{SITE}">打开网站</a>']
+        if send("\n".join(lines)):
+            st["sent"] += [f"h4|{t}|{r['end']}" for t, r, *_ in held + other]
 
     # 收盘总结：工作日 17:00 以后一次；手动运行时勾选“立即发送”可随时发
     if force or (wd < 5 and hm >= 17 * 60 and st.get("summary") != today):

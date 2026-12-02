@@ -21,6 +21,23 @@ THEMES = [("SOXX", "半导体"), ("DRAM", "存储"), ("LYTE", "光通信"), ("NC
           ("JETS", "航空"), ("MAGS", "七巨头"), ("GLD", "黄金"), ("IBIT", "比特币")]
 N_CHART = 220   # 每张图保存的 K 线根数
 
+def h4_status(tk, now):
+    """4H：1 小时线（含早盘 4:00–9:30、盘后 16:00–20:00）从 4:00 起每 4 小时一根：4–8、8–12、12–16、16–20。
+       返回 (4H K 线, 状态)；状态里的 done = 只用已走完的 K 线算的结果（给 Telegram 提醒用）"""
+    try:
+        h4 = to_4h(ohlc(tk, "60d", "1h", prepost=True), (4, 0))
+        if len(h4) < 30: return None, None
+        r4 = summarize(h4["Close"])
+        t0 = h4.index.normalize() + pd.Timedelta(hours=4)
+        end = t0 + ((h4.index - t0) // pd.Timedelta(hours=4) + 1) * pd.Timedelta(hours=4)
+        done = h4[end <= now]
+        if len(done) >= 30:
+            r4["done"] = {**summarize(done["Close"]), "end": end[end <= now][-1].strftime("%Y-%m-%d %H:%M")}
+        return h4, r4
+    except Exception as e:
+        print("4H 失败:", tk, e)
+        return None, None
+
 def aum_map(tickers, today):
     """ETF 资产规模（美元），每天只从雅虎读一次，缓存在 aum.json"""
     try:
@@ -168,19 +185,7 @@ if __name__ == "__main__":
             w52["young"] = len(h) < 240                       # 上市不足一年：52 周位置按上市以来计算
             sig, age = ha_signal(h)
             # 4H：1 小时线（含早盘 4:00–9:30、盘后 16:00–20:00）从 4:00 起每 4 小时一根：4–8、8–12、12–16、16–20
-            h4, r4 = None, None
-            try:
-                h4 = to_4h(ohlc(tk, "60d", "1h", prepost=True), (4, 0))
-                if len(h4) >= 30:
-                    r4 = summarize(h4["Close"])
-                    # 已走完的 4H K 线（时间段 4–8、8–12、12–16、16–20 的结束时间 ≤ 现在），给 Telegram 提醒用
-                    t0 = h4.index.normalize() + pd.Timedelta(hours=4)
-                    end = t0 + ((h4.index - t0) // pd.Timedelta(hours=4) + 1) * pd.Timedelta(hours=4)
-                    done = h4[end <= now]
-                    if len(done) >= 30:
-                        r4["done"] = {**summarize(done["Close"]), "end": end[end <= now][-1].strftime("%Y-%m-%d %H:%M")}
-            except Exception as e:
-                print("4H 失败:", tk, e)
+            h4, r4 = h4_status(tk, now)
             out[group].append({"ticker": tk, "name": name, **r, **w52, "new": r["bull"] and r["bars"] == 1, "sig": sig, "sig_age": age,
                                "aum": aum.get(tk), "h4": r4})
             save_chart(tk, {"t": tk, "name": name + suffix, "frames": {"日线": pack(h), "4H": pack(h4, intraday=True)}} if r4
@@ -188,8 +193,10 @@ if __name__ == "__main__":
         except Exception as e:
             print("失败:", tk, e)
 
-    # 持仓跟踪：为 tracked.txt 里的代码保存日线 K 线（持仓页据此计算盈亏、BBI、MACD）
+    # 持仓 / 关注：为 tracked.txt 里的代码保存日线 + 4H K 线（持仓页据此计算盈亏、BBI、MACD），
+    # 并把日线和 4H 状态写进 data.json 的 tracked，给 Telegram 的 4H 提醒用
     covered = {t for t, _ in SECTORS + THEMES}
+    out["tracked"] = {}
     for tk in read_tracked():
         if tk in covered: continue                    # 板块/赛道已经保存过
         try:
@@ -198,7 +205,11 @@ if __name__ == "__main__":
                 with open(f"charts/{tk}.json", encoding="utf-8") as f: name = json.load(f).get("name", tk)
             except Exception: pass
             h = ohlc(tk, "1y", "1d", tk)
-            if len(h) >= 30: save_chart(tk, {"t": tk, "name": name, **pack(h)})
+            if len(h) < 30: continue
+            h4, r4 = h4_status(tk, now)
+            save_chart(tk, {"t": tk, "name": name, "frames": {"日线": pack(h), "4H": pack(h4, intraday=True)}} if r4
+                       else {"t": tk, "name": name, **pack(h)})
+            out["tracked"][tk] = {"name": name, "d1": summarize(h["Close"]), "h4": r4}
         except Exception as e:
             print("失败:", tk, e)
 
