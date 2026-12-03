@@ -1,7 +1,7 @@
 # 优质公司 + BBI 选股，写入 screen.json。每个交易日运行两次：
 #   美东 12:30 以后一次 = 盘中预览（今天的日线还没收盘，结果是临时的）
 #   美东 17:00 以后一次 = 收盘数据（正式）
-#   基本面（每 7 天刷新一次，缓存在 fundamentals.json）：
+#   基本面（每 7 天刷新一次，到期后在凌晨 3–6 点刷新，缓存在 fundamentals.json）：
 #     营收增长：最近一季同比 > 5%，且最近一个财年同比 > 0%，营业利润率 > 15%，自由现金流/营收 > 10%，净负债/EBITDA < 2；排除金融板块
 #   技术面：日线 BBI = (MA3 + MA6 + MA12 + MA24) / 4，收盘价 > BBI 为站上
 import io, json, os, time
@@ -123,21 +123,15 @@ def main():
     hm = now.hour * 60 + now.minute
     final = hm >= 17 * 60 or hm < 9 * 60 + 30 or now.weekday() >= 5   # 收盘后 / 开盘前 / 周末 = 收盘数据
     ran = prev.get("run_date") == today
-    if not force:
-        if now.weekday() >= 5 or hm < 12 * 60 + 30:   # 周末、中午 12:30 以前不跑
-            print("选股：现在不需要运行"); return
-        if (final and ran and prev.get("final")) or (not final and ran):
-            print("选股：这一次已经运行过了"); return
 
-    members = sp500()
-    tickers = [m["ticker"] for m in members]
-
-    # 基本面：缓存 7 天
+    # 基本面：缓存 7 天；到期后放在凌晨 3–6 点刷新（最重的任务，错开交易时段）
+    #   没有数据、口径版本变了、或手动要求刷新时立即刷新
     fund = load("fundamentals.json") or {}
     age = (now - pd.Timestamp(fund["date"]).tz_localize(TZ)).days if fund.get("date") else 999
-    if age >= FUND_DAYS or fund.get("ver") != FUND_VER or force and os.environ.get("REFRESH_FUND") == "true":
+    urgent = not fund.get("data") or fund.get("ver") != FUND_VER or force and os.environ.get("REFRESH_FUND") == "true"
+    if urgent or (age >= FUND_DAYS and 3 * 60 <= hm < 6 * 60):
         data = {}
-        for m in members:
+        for m in sp500():
             if m["sector"] in EXCLUDE_SECTORS:
                 continue
             try:
@@ -147,6 +141,17 @@ def main():
             time.sleep(0.3)
         fund = {"date": today, "ver": FUND_VER, "data": data}
         save("fundamentals.json", fund)
+        print("基本面已刷新:", len(data), "家")
+
+    if not force:
+        if now.weekday() >= 5 or hm < 12 * 60 + 30:   # 周末、中午 12:30 以前不跑
+            print("选股：现在不需要运行"); return
+        if (final and ran and prev.get("final")) or (not final and ran):
+            print("选股：这一次已经运行过了"); return
+
+    members = sp500()
+    tickers = [m["ticker"] for m in members]
+
 
     # 日线：批量下载全部成分股
     px = yf.download(tickers, period="1y", interval="1d", auto_adjust=False, progress=False, threads=True)

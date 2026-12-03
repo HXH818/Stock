@@ -1,4 +1,5 @@
 # 指数期权仓位：标普500 用 SPY 期权、纳指100 用 QQQ 期权，写入 options.json，由 bbi.py 每次运行时调用
+#   只在工作日 9:30–16:30 运行（约每 30 分钟），收盘后再补一次；晚上和周末期权数据不变，直接跳过
 #   看跌/看涨比 = 看跌合计 ÷ 看涨合计（成交量、未平仓量各算一个），范围：35 天内到期的合约
 #   支撑 = 现价下方 5% 以内 看跌未平仓量最大的行权价；阻力 = 现价上方 5% 以内 看涨未平仓量最大的行权价
 #   最大痛点 = 最近一个到期日，使期权买方到期总收益最小的结算价
@@ -71,8 +72,22 @@ def analyze(label, spot, exps, today):
                      "put": int(sum(clean(p)["volume"].sum() for _, _, p in zero))} if zero else None,
             "unusual": unusual}
 
+def due(now):
+    try:
+        with open("options.json", encoding="utf-8") as f: prev = json.load(f)
+        last = pd.Timestamp(prev["updated"].replace(" 美东", "")).tz_localize(TZ)
+    except Exception:
+        return True                                          # 从没跑过：立即运行
+    hm, wd = now.hour * 60 + now.minute, now.weekday()
+    if wd >= 5: return False
+    if 9 * 60 + 30 <= hm <= 16 * 60 + 30: return True
+    close = now.normalize() + pd.Timedelta(hours=16, minutes=30)
+    return hm > 16 * 60 + 30 and last < close               # 收盘后补一次
+
 def main():
     now = pd.Timestamp.now(tz=TZ)
+    if not due(now):
+        print("期权仓位：现在不需要运行"); return
     today = now.strftime("%Y-%m-%d")
     out = {"updated": now.strftime("%Y-%m-%d %H:%M") + " 美东", "groups": []}
     for key, name, syms in GROUPS:
