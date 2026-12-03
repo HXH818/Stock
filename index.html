@@ -187,6 +187,7 @@
     <button data-view="theme" class="sub">热点赛道</button>
     <button data-view="screen">智能选股</button>
     <button data-view="uoa">期权异动</button>
+    <button data-view="ins">内部交易</button>
     <button data-view="earn">财报前瞻</button>
     <button data-view="cal">财经日历</button>
     <div class="cap">我的交易</div>
@@ -213,6 +214,15 @@
     <div class="view" id="v-screen">
       <h2 class="hh" style="margin:0 4px 2px"><small id="scUpd" style="margin-left:0;color:#111"></small></h2>
       <div id="scBody"><p class="note">加载中…</p></div>
+    </div>
+    <div class="view" id="v-ins">
+      <h2 class="hh" style="margin:0 4px 2px"><small id="insUpd" style="margin-left:0;color:#111"></small></h2>
+      <div id="insBody"><p class="note">加载中…</p></div>
+      <p class="note" style="line-height:1.9">内部人 = 高管、董事、持股 ≥10% 的大股东；买卖自家股票要在 2 个工作日内向美国证监会申报（Form 4），所以数据会晚 2 天左右<br>
+        只算公开市场的真金白银买卖：期权行权、股票奖励、赠与都不算 ｜ 大额 = 金额 ≥ 100 万美元，或金额 ≥ 10 万美元且占他原有持股 ≥ 10% ｜ 最近 30 天，每天凌晨更新一次<br>
+        <b>集体</b> = 同一家公司 30 天内 ≥ 2 位内部人买入（卖出要 ≥ 3 位） ｜ 占持股 = 这笔交易占他交易前持股的比例 ｜ ★ = 你的持仓或关注 ｜ 范围和财报前瞻一样（优质 + 龙头 + 成长 + 持仓/关注）<br>
+        怎么看：内部人自掏腰包买入（尤其集体买入）是较强的看多信号；卖出大多是交税、买房、分散投资或事先定好的计划，单个人卖出参考意义不大<br>
+        免责声明：仅为个人观点，不构成投资建议</p>
     </div>
     <div class="view" id="v-uoa">
       <h2 class="hh" style="margin:0 4px 2px"><small id="uoaUpd" style="margin-left:0;color:#111"></small></h2>
@@ -621,6 +631,30 @@ async function loadEarn(){
           <td>${r.eps == null ? "—" : "$" + r.eps.toFixed(2)}</td><td>${yi(r.rev)}</td>
           <td>${s ? `<span class="${s.bull ? "bull" : "bear"}">${s.bull ? "▲" : "▼"} ${s.pct > 0 ? "+" : ""}${s.pct}%</span>` : "—"}</td></tr>`; }).join("")}</tbody></table>`;
   }).join("") : '<p class="note">未来 30 天没有符合条件的公司发财报。</p>');
+}
+
+/* 内部交易（insider.json）：大额买入、大额卖出两张表，按日期从新到旧 */
+const usdWan = v => v >= 1e8 ? "$" + (v / 1e8).toFixed(1) + "亿" : "$" + Math.round(v / 1e4) + "万";
+const INS_W = [6, 12, 12, 11, 7, 6, 8, 7, 7, 12, 12];
+async function loadIns(){
+  const d = await fetch("insider.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).catch(() => null);
+  if (!d) { $("insBody").innerHTML = '<p class="note">还没有数据：下一次后台更新时会自动生成（每天凌晨一次）。</p>'; return; }
+  $("insUpd").textContent = d.updated;
+  const mine = new Set([...holds, ...shorts, ...opts].map(h => h.t).concat(watch));
+  const head = "<tr><th>日期</th><th>代码</th><th>名称</th><th>内部人</th><th>职务</th><th>股数</th><th>成交价</th><th>金额</th><th>占持股</th><th>现价</th><th>类别</th></tr>";
+  const table = (rs, buy) => !rs.length ? '<p class="note" style="margin:6px 4px">最近 30 天没有。</p>' :
+    `<table class="sc etab"><colgroup>${INS_W.map(w => `<col style="width:${w}%">`).join("")}</colgroup><thead>${head}</thead><tbody>${rs.map(r => {
+      const ch = r.last ? (r.last / r.price - 1) * 100 : null;
+      return `<tr><td>${r.date.slice(5)}</td>
+        <td><a onclick="openChart('${r.t}')">${r.t}</a>${mine.has(r.t) ? '<span style="color:#f7a600">★</span>' : ""}${r.cluster ? ` <span class="ecat" style="border-color:${buy ? "#26a69a" : "#ef5350"};color:${buy ? "#26a69a" : "#ef5350"}">集体</span>` : ""}</td>
+        <td title="${r.name}">${r.name}</td><td title="${r.who}">${r.who}</td><td title="${r.pos}">${r.pos}</td>
+        <td>${r.shares.toLocaleString()}</td><td>$${r.price.toFixed(2)}</td><td><b>${usdWan(r.value)}</b></td>
+        <td>${r.new ? "新建仓" : r.pct == null ? "—" : (r.pct * 100).toFixed(r.pct < 0.01 ? 2 : 0) + "%"}</td>
+        <td>${r.last ? "$" + r.last.toFixed(2) + (ch == null ? "" : ` <span class="${ch >= 0 ? "bull" : "bear"}">${ch >= 0 ? "+" : ""}${ch.toFixed(1)}%</span>`) : "—"}</td>
+        <td>${r.cats.map(c => `<span class="ecat">${c}</span>`).join("")}</td></tr>`; }).join("")}</tbody></table>`;
+  $("insBody").innerHTML = `<div class="breadth">检查 ${d.n} 家 ｜ 最近 ${d.days} 天 ｜ 大额买入 ${d.buys.length} 笔 ｜ 大额卖出 ${d.sells.length} 笔</div>
+    <div class="edate" style="color:#26a69a">大额买入<small>现价 = 和他的成交价比</small></div>${table(d.buys, true)}
+    <div class="edate" style="color:#ef5350">大额卖出</div>${table(d.sells, false)}`;
 }
 
 /* 期权异动（uoa.json） */
@@ -1168,7 +1202,7 @@ function showView(v){
   if (v === "stock") drawChart();
   if (v === "home" && !loaded.home) loadBBI();
   if (v === "screen" && !loaded.screen) loadScreen();
-  if (v === "sector") loadSector("sectors"); if (v === "uoa") loadUoa(); if (v === "earn") loadEarn();
+  if (v === "sector") loadSector("sectors"); if (v === "uoa") loadUoa(); if (v === "earn") loadEarn(); if (v === "ins") loadIns();
   if (v === "theme") loadSector("themes");
   if (v === "hold") loadHold(); if (v === "review") loadReview();
   if (v === "fin") widget("fin", "financials", {symbol:cur, colorTheme:"light", displayMode:"regular", isTransparent:true, locale:"zh_CN", width:"100%", height:"100%"});
