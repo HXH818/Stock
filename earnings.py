@@ -13,7 +13,7 @@ TZ = "America/New_York"
 BIG = ["AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "TSLA", "AVGO", "NFLX", "ORCL", "JPM", "V", "MA",
        "LLY", "UNH", "XOM", "WMT", "COST", "HD", "BAC", "AMD", "CRM", "ADBE", "PLTR"]
 FOREIGN = {"TSM": ("台积电", "Information Technology"), "ASML": ("阿斯麦", "Information Technology")}   # 例外：两家非美国龙头
-VER = 2
+VER = 3
 DAYS = 30
 
 def load(path, default):
@@ -52,8 +52,12 @@ def one(t, today):
                 when = "盘前" if ts.hour < 12 else "盘后"
     except Exception:
         pass
+    try:
+        mcap = num(tk.fast_info["marketCap"])                # 市值（美元）
+    except Exception:
+        mcap = None
     return {"t": t, "date": d, "when": when, "tentative": len(ds) > 1,          # 给出两个日期 = 还没正式确认
-            "eps": num(cal.get("Earnings Average")), "rev": num(cal.get("Revenue Average"))}
+            "eps": num(cal.get("Earnings Average")), "rev": num(cal.get("Revenue Average")), "mcap": mcap}
 
 def main():
     now = pd.Timestamp.now(tz=TZ)
