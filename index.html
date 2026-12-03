@@ -637,8 +637,10 @@ async function loadEarn(){
 }
 
 /* 内部交易（insider.json）：内部人大额买入，按日期从新到旧 */
-const usdWan = v => v >= 1e8 ? "$" + (v / 1e8).toFixed(1) + "亿" : "$" + Math.round(v / 1e4) + "万";
-const INS_W = [6.6, 10, 12, 7, 8, 7, 7, 6.4, 12, 12, 12];
+const cnUnit = v => v >= 1e8 ? (v / 1e8).toFixed(1) + "亿" : v >= 1e6 ? Math.round(v / 1e4) + "万" : v >= 1e4 ? (v / 1e4).toFixed(1).replace(/\.0$/, "") + "万"
+  : v >= 1e3 ? (v / 1e3).toFixed(1).replace(/\.0$/, "") + "千" : String(Math.round(v));   // 股数、金额：千 / 万 / 亿
+const usdWan = v => "$" + cnUnit(v);
+const INS_W = [6.2, 9.8, 14.2, 8.7, 5.8, 7, 6.6, 5.9, 11.6, 11.9, 12.3];
 // "持仓/关注" 类别按你自己的数据细分：只在持仓里 → 持仓；只在关注里 → 关注；两边都有 → 持仓/关注
 function catLabel(c, t){
   if (c !== "持仓/关注") return c;
@@ -665,7 +667,7 @@ async function loadIns(){
       return `<tr${sub ? ` data-sub="${r.t}" style="display:none;background:#f7f8fa"` : ""}><td${sub ? ' style="padding-left:14px"' : ""}>${more > 0 ? `<a onclick="insToggle('${r.t}', this)" style="color:#2962ff;cursor:pointer;font-weight:400" title="展开这家公司最近其他内部人的买入">▸</a> ` : ""}<a href="${r.url}" target="_blank" title="${r.times > 1 ? `${r.times} 次买入：${r.first} 至 ${r.date}` : "买入日 " + r.date}，最近一次申报日 ${r.filed || "—"}；点击打开最近一次的 SEC 原始申报" style="font-weight:400;color:#333;text-decoration:underline dotted">${r.date.slice(5)}</a></td>
         <td>${sub ? "" : `<a onclick="openChart('${r.t}')">${r.t}</a>${mine.has(r.t) ? '<span style="color:#f7a600">★</span>' : ""}${r.cluster ? " " + tag("集体", "#26a69a", "90 天内 ≥ 2 位内部人买入") : ""}`}</td>
         <td title="${r.name}">${sub ? "" : r.name}</td><td title="${r.members ? r.members.join("、") : r.who}">${r.group ? r.who : r.pos}</td>
-        <td>${r.shares.toLocaleString()}${r.group ? ` <span style="color:#888">×${r.group}</span>` : ""}</td><td>$${r.price.toFixed(2)}</td><td><b>${usdWan(r.value)}</b></td>
+        <td title="${r.shares.toLocaleString()} 股">${cnUnit(r.shares)}${r.group ? ` <span style="color:#888">×${r.group}</span>` : ""}</td><td>$${r.price.toFixed(2)}</td><td><b>${usdWan(r.value)}</b></td>
         <td>${r.new ? tag("建仓", "#26a69a", "买入前一股都没有") : r.pct == null ? "—" : r.pct > 1 ? tag(r.pct.toFixed(r.pct >= 10 ? 0 : 1) + " 倍", "#26a69a", "这次买入的股数是他原有持股的 " + r.pct.toFixed(1) + " 倍") : (r.pct * 100).toFixed(r.pct < 0.01 ? 2 : 0) + "%"}</td>
         <td>${r.last ? "$" + r.last.toFixed(2) + (ch == null ? "" : ` <span class="${ch >= 0 ? "bull" : "bear"}">${ch >= 0 ? "+" : ""}${ch.toFixed(1)}%</span>`) : "—"}</td>
         <td>${sub ? "" : r.cats.map(c => `<span class="ecat">${catLabel(c, r.t)}</span>`).join("")}</td>
