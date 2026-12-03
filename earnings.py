@@ -54,7 +54,9 @@ def us_big(sp):
             with open("us_big.json", "w") as f: json.dump(out, f)
     except Exception as e:
         print("Nasdaq 名单失败，用上次的:", type(e).__name__)
-    return [t for t in load("us_big.json", []) if t not in sp]
+    allt = set(load("us_big.json", [])) | set(sp)
+    # 去掉优先股、单位等：5 个字母、去掉最后一个字母后是另一家已有公司（如 HBANZ → HBAN、GOOGM → GOOG）
+    return [t for t in load("us_big.json", []) if t not in sp and not (len(t) >= 5 and t[:-1] in allt)]
 
 def growing(t):
     """营收在增长：最近一季同比 > 5%，最近一个财年同比 > 0%；同时返回名称和板块"""
@@ -71,7 +73,8 @@ def growth_list(sp, today):
     """成长名单（给内部交易用）：不在标普 500、市值 > 100 亿、营收在增长的美国公司；结果缓存 7 天（growth.json）"""
     c = load("growth.json", {})
     if c.get("date") and (pd.Timestamp(today) - pd.Timestamp(c["date"])).days < 7:
-        return c["rows"]
+        ok = set(us_big(sp))                                 # 已缓存的名单也按最新规则过滤一次
+        return {t: m for t, m in c["rows"].items() if t in ok}
     rows = {}
     for t in us_big(sp):
         try:
