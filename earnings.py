@@ -41,22 +41,33 @@ def num(v):
     except Exception:
         return None
 
-def us_big(sp):
-    """Nasdaq 筛选器：市值 > 100 亿、总部在美国、不在标普 500 的公司；失败时用上次保存的名单"""
+_caps = {}
+
+def us_caps():
+    """Nasdaq 筛选器：总部在美国的公司 → 市值（美元），每次运行只下载一次；失败时用上次保存的（us_caps.json）"""
+    if _caps: return _caps
     try:
         r = requests.get("https://api.nasdaq.com/api/screener/stocks?tableonly=true&limit=10000&download=true",
                          headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"}, timeout=30)
-        rows = r.json()["data"]["rows"]
-        out = sorted({x["symbol"].strip().upper() for x in rows
-                      if x.get("country") == "United States" and num(x.get("marketCap")) and num(x["marketCap"]) > MIN_CAP
-                      and x["symbol"].strip().isalpha()})
-        if len(out) > 300:                                   # 正常应有 600 多家，太少说明数据不对
-            with open("us_big.json", "w") as f: json.dump(out, f)
+        out = {x["symbol"].strip().upper(): num(x.get("marketCap")) for x in r.json()["data"]["rows"]
+               if x.get("country") == "United States" and num(x.get("marketCap")) and x["symbol"].strip().isalpha()}
+        if len(out) > 2000:                                  # 正常应有 4000 多家，太少说明数据不对
+            with open("us_caps.json", "w") as f: json.dump(out, f)
     except Exception as e:
         print("Nasdaq 名单失败，用上次的:", type(e).__name__)
-    allt = set(load("us_big.json", [])) | set(sp)
-    # 去掉优先股、单位等：5 个字母、去掉最后一个字母后是另一家已有公司（如 HBANZ → HBAN、GOOGM → GOOG）
-    return [t for t in load("us_big.json", []) if t not in sp and not (len(t) >= 5 and t[:-1] in allt)]
+    _caps.update(load("us_caps.json", {}) or {t: MIN_CAP * 2 for t in load("us_big.json", [])})
+    return _caps
+
+def us_list(sp, lo, hi=float("inf")):
+    """市值在 [lo, hi) 之间、不在标普 500 的美国公司；去掉优先股、单位等
+       （5 个字母、去掉最后一个字母后是另一家已有公司，如 HBANZ → HBAN、GOOGM → GOOG）"""
+    caps = us_caps()
+    allt = set(caps) | set(sp)
+    return sorted(t for t, v in caps.items() if lo <= v < hi and t not in sp and not (len(t) >= 5 and t[:-1] in allt))
+
+def us_big(sp):
+    """成长候选：市值 > 100 亿、总部在美国、不在标普 500 的公司"""
+    return us_list(sp, MIN_CAP)
 
 def growing(t):
     """营收在增长：最近一季同比 > 5%，最近一个财年同比 > 0%；同时返回名称和板块"""
