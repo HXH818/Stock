@@ -4,8 +4,11 @@
 #     龙头：下面 BIG 里的大公司
 #     持仓/关注：tracked.txt 里的代码，只保留标普 500 成分股
 #     例外：台积电 TSM、阿斯麦 ASML 也算龙头
+#     成长：不在标普 500 里、但市值 > 100 亿的美国公司，且营收在增长（季度同比 > 5%，财年同比 > 0%）
+#           名单来自 Nasdaq 官网筛选器；只用于财报前瞻，智能选股不受影响
 #   数据：雅虎财经的财报日期、盘前/盘后、EPS 和营收预期
 import json
+import requests
 import pandas as pd
 import yfinance as yf
 
@@ -13,7 +16,10 @@ TZ = "America/New_York"
 BIG = ["AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "TSLA", "AVGO", "NFLX", "ORCL", "JPM", "V", "MA",
        "LLY", "UNH", "XOM", "WMT", "COST", "HD", "BAC", "AMD", "CRM", "ADBE", "PLTR"]
 FOREIGN = {"TSM": ("台积电", "Information Technology"), "ASML": ("阿斯麦", "Information Technology")}   # 例外：两家非美国龙头
-VER = 3
+VER = 4
+MIN_CAP = 1e10                                               # 成长：市值门槛 100 亿美元
+GICS = {"Technology": "Information Technology", "Healthcare": "Health Care", "Consumer Cyclical": "Consumer Discretionary",
+        "Consumer Defensive": "Consumer Staples", "Financial Services": "Financials", "Basic Materials": "Materials"}
 DAYS = 30
 
 def load(path, default):
@@ -34,6 +40,32 @@ def num(v):
         return None if v != v else v
     except Exception:
         return None
+
+def us_big(sp):
+    """Nasdaq 筛选器：市值 > 100 亿、总部在美国、不在标普 500 的公司；失败时用上次保存的名单"""
+    try:
+        r = requests.get("https://api.nasdaq.com/api/screener/stocks?tableonly=true&limit=10000&download=true",
+                         headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"}, timeout=30)
+        rows = r.json()["data"]["rows"]
+        out = sorted({x["symbol"].strip().upper() for x in rows
+                      if x.get("country") == "United States" and num(x.get("marketCap")) and num(x["marketCap"]) > MIN_CAP
+                      and x["symbol"].strip().isalpha()})
+        if len(out) > 300:                                   # 正常应有 600 多家，太少说明数据不对
+            with open("us_big.json", "w") as f: json.dump(out, f)
+    except Exception as e:
+        print("Nasdaq 名单失败，用上次的:", type(e).__name__)
+    return [t for t in load("us_big.json", []) if t not in sp]
+
+def growing(t):
+    """营收在增长：最近一季同比 > 5%，最近一个财年同比 > 0%；同时返回名称和板块"""
+    tk = yf.Ticker(t)
+    i = tk.info
+    rq, ry = num(i.get("revenueGrowth")), None
+    r = tk.income_stmt.loc["Total Revenue"].dropna().sort_index(ascending=False)
+    if len(r) >= 2 and r.iloc[1] > 0:
+        ry = float(r.iloc[0] / r.iloc[1] - 1)
+    ok = rq is not None and ry is not None and rq > 0.05 and ry > 0
+    return ok, {"name": i.get("shortName") or t, "sector": GICS.get(i.get("sector"), i.get("sector") or "")}
 
 def one(t, today):
     tk = yf.Ticker(t)
@@ -72,6 +104,7 @@ def main():
     for t in good: cats.setdefault(t, []).append("优质")
     for t in BIG + list(FOREIGN): cats.setdefault(t, []).append("龙头")
     for t in mine: cats.setdefault(t, []).append("持仓/关注")
+    extra = [t for t in us_big(sp) if t not in cats]         # 成长：先查财报日期，有财报的再查营收
     rows = []
     for t in sorted(cats):
         try:
@@ -81,11 +114,20 @@ def main():
         if r:
             m = sp.get(t) or ({"name": FOREIGN[t][0], "sector": FOREIGN[t][1]} if t in FOREIGN else {})
             rows.append({**r, "name": m.get("name", t), "sector": m.get("sector", ""), "cats": cats[t]})
+    for t in extra:
+        try:
+            r = one(t, today)
+            if not r: continue
+            ok, m = growing(t)
+        except Exception as e:
+            print("财报失败:", t, type(e).__name__); continue
+        if ok:
+            rows.append({**r, **m, "cats": ["成长"] + (["持仓/关注"] if t in tracked() else [])})
     rows.sort(key=lambda r: (r["date"], r["when"] != "盘前", r["t"]))
-    out = {"ver": VER, "run_date": today, "updated": now.strftime("%Y-%m-%d %H:%M") + " 美东", "n": len(cats), "rows": rows}
+    out = {"ver": VER, "run_date": today, "updated": now.strftime("%Y-%m-%d %H:%M") + " 美东", "n": len(cats) + len(extra), "rows": rows}
     with open("earnings.json", "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False)
-    print(f"财报完成：检查 {len(cats)} 家，未来 {DAYS} 天有财报 {len(rows)} 家")
+    print(f"财报完成：检查 {out['n']} 家，未来 {DAYS} 天有财报 {len(rows)} 家")
 
 if __name__ == "__main__":
     main()
