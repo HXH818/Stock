@@ -13,11 +13,12 @@
 import json, os, re, time
 import xml.etree.ElementTree as ET
 import pandas as pd
+from pandas.tseries.holiday import USFederalHolidayCalendar
 import requests
 import yfinance as yf
 from earnings import load, tracked, growth_list, us_list, BIG, TZ
 
-VER = 9                                                      # 输出格式版本：改了就重新生成 insider.json
+VER = 10                                                      # 输出格式版本：改了就重新生成 insider.json
 CACHE_VER = 2                                                # 缓存版本：改了才重新下载 90 天的申报
 DAYS = 90
 MIN_VALUE, MIN_PCT, MIN_PCT_VALUE = 1e6, 0.10, 1e5
@@ -159,7 +160,9 @@ def main():
         bf_ciks |= new; bf["days"] = []
     bf_done = set(bf["days"])
     start = (now - pd.Timedelta(days=DAYS + 3)).normalize().tz_localize(None)
-    window = [d for d in pd.bdate_range(start, now.normalize().tz_localize(None) - pd.Timedelta(days=1))]
+    end = now.normalize().tz_localize(None) - pd.Timedelta(days=1)
+    hol = USFederalHolidayCalendar().holidays(start, end)    # 联邦假日 SEC 不开门，没有当天的目录（以前会一直卡在补读）
+    window = list(pd.bdate_range(start, end, freq="C", holidays=hol))
     todo = [d for d in window if d.strftime("%Y-%m-%d") not in done or (bf_ciks and d.strftime("%Y-%m-%d") not in bf_done)]
     todo.sort(key=lambda d: d.strftime("%Y-%m-%d") in done)  # 先读新日期（所有公司），再补读老日期（新公司）
     t0, n_files, n_days = time.time(), 0, 0
