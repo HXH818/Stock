@@ -221,7 +221,7 @@
       <p class="note" style="line-height:1.9">内部人 = 高管、董事、持股 ≥10% 的大股东；买卖自家股票要在 2 个工作日内向美国证监会申报（Form 4），所以数据会晚 2 天左右<br>
         只看买入：内部人自掏腰包买自家股票（交易代码 P），说明他们看好公司；期权行权、股票奖励、赠与都不算，卖出（大多是交税、分散投资、计划减持）不列<br>
         列出的买入 = 金额 ≥ 100 万美元；或金额 ≥ 10 万美元且占他原有持股 ≥ 10%（或新建仓，中大盘不适用）；或这家公司 90 天内 ≥ 3 位内部人买入（每笔 ≥ 1 万美元，金额小也列） ｜ 最近 90 天，每天凌晨更新一次 ｜ 日期 = 买入日（鼠标停在日期上可看申报日） ｜ 数据来自 SEC 原始申报，点日期可打开原文<br>
-        占持股 = 这笔买入占他买入前持股的比例 ｜ <b>集体</b> = 90 天内 ≥ 2 位内部人买入（每笔 ≥ 1 万美元） ｜ <b>间接</b> = 通过基金、信托、公司等持有 ｜ <b>统一购买</b> = 同一天多人买入相同股数和价格，多半是公司统一安排，合并成一行、不算集体 ｜ <b>计划</b> = 按事先定好的交易计划买入，主动性弱一些 ｜ 现价后的 % = 现价比他的成交价<br>
+        占持股 = 这笔买入占他买入前持股的比例 ｜ <b>集体</b> = 90 天内 ≥ 2 位内部人买入（每笔 ≥ 1 万美元） ｜ <b>间接</b> = 通过基金、信托、公司等持有 ｜ <b>N 次</b> = 同一人多次买入已合并（日期为最近一次，股数、金额为合计，成交价为均价） ｜ <b>统一购买</b> = 同一天多人买入相同股数和价格，多半是公司统一安排，合并成一行、不算集体 ｜ <b>计划</b> = 按事先定好的交易计划买入，主动性弱一些 ｜ 现价后的 % = 现价比他的成交价<br>
         ★ = 你的持仓或关注 ｜ 范围：优质 + 龙头 + 成长 + <b>标普500</b>（其余成分股） + <b>中大盘</b>（市值 ≥ 20 亿美元的其他美国公司，质量参差，要自己判断） + 你的全部持仓/关注（不限市值）<br>
         免责声明：仅为个人观点，不构成投资建议</p>
     </div>
@@ -636,7 +636,7 @@ async function loadEarn(){
 
 /* 内部交易（insider.json）：内部人大额买入，按日期从新到旧 */
 const usdWan = v => v >= 1e8 ? "$" + (v / 1e8).toFixed(1) + "亿" : "$" + Math.round(v / 1e4) + "万";
-const INS_W = [6, 10, 10, 10, 7, 7, 7, 7, 6, 12, 10, 8];
+const INS_W = [6, 10, 9, 10, 7, 7, 7, 7, 6, 11, 10, 10];
 async function loadIns(){
   const d = await fetch("insider.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).catch(() => null);
   if (!d || !d.buys) { $("insBody").innerHTML = '<p class="note">还没有数据：下一次后台更新时会自动生成（每天凌晨一次）。</p>'; return; }
@@ -648,14 +648,14 @@ async function loadIns(){
   $("insBody").innerHTML = `<div class="breadth">检查 ${d.n} 家 ｜ 最近 ${d.days} 天 ｜ 买入 ${rs.length} 笔 · ${new Set(rs.map(r => r.t)).size} 家公司${d.pending ? ` ｜ <span style="color:#f7a600">还有 ${d.pending} 家在补读过去 90 天的数据，每 30 分钟接着补</span>` : ""}</div>` + (!rs.length ? '<p class="note">最近没有符合条件的买入。</p>' :
     `<table class="sc etab"><colgroup>${INS_W.map(w => `<col style="width:${w}%">`).join("")}</colgroup><thead>${head}</thead><tbody>${rs.map(r => {
       const ch = r.last ? (r.last / r.price - 1) * 100 : null;
-      return `<tr><td><a href="${r.url}" target="_blank" title="买入日 ${r.date}，申报日 ${r.filed || "—"}；点击打开 SEC 原始申报" style="font-weight:400;color:#333;text-decoration:underline dotted">${r.date.slice(5)}</a></td>
+      return `<tr><td><a href="${r.url}" target="_blank" title="${r.times > 1 ? `${r.times} 次买入：${r.first} 至 ${r.date}` : "买入日 " + r.date}，最近一次申报日 ${r.filed || "—"}；点击打开最近一次的 SEC 原始申报" style="font-weight:400;color:#333;text-decoration:underline dotted">${r.date.slice(5)}</a></td>
         <td><a onclick="openChart('${r.t}')">${r.t}</a>${mine.has(r.t) ? '<span style="color:#f7a600">★</span>' : ""}${r.cluster ? " " + tag("集体", "#26a69a", "90 天内 ≥ 2 位内部人买入") : ""}</td>
         <td title="${r.name}">${r.name}</td><td title="${r.members ? r.members.join("、") : r.who}">${r.who}</td><td title="${r.pos}">${r.pos}</td>
         <td>${r.shares.toLocaleString()}${r.group ? ` <span style="color:#888">×${r.group}</span>` : ""}</td><td>$${r.price.toFixed(2)}</td><td><b>${usdWan(r.value)}</b></td>
         <td>${r.new ? "新建仓" : r.pct == null ? "—" : r.pct > 1 ? ">100%" : (r.pct * 100).toFixed(r.pct < 0.01 ? 2 : 0) + "%"}</td>
         <td>${r.last ? "$" + r.last.toFixed(2) + (ch == null ? "" : ` <span class="${ch >= 0 ? "bull" : "bear"}">${ch >= 0 ? "+" : ""}${ch.toFixed(1)}%</span>`) : "—"}</td>
         <td>${r.cats.map(c => `<span class="ecat">${c}</span>`).join("")}</td>
-        <td>${r.group ? tag("统一购买", "#888", r.group + " 人同一天买入相同股数、相同价格，多半是公司统一安排（如董事费买股），不算主动买入") : ""}${r.indirect.length ? tag("间接", "#888", "通过 " + r.indirect.join("、") + " 持有") : ""}${r.plan ? tag("计划", "#888", "按事先定好的交易计划（10b5-1）买入") : ""}</td></tr>`; }).join("")}</tbody></table>`);
+        <td>${r.times > 1 ? tag(r.times + " 次", "#2962ff", `${r.first} 至 ${r.date} 共买入 ${r.times} 次，已合并：股数、金额为合计，成交价为均价`) : ""}${r.group ? tag("统一购买", "#888", r.group + " 人同一天买入相同股数、相同价格，多半是公司统一安排（如董事费买股），不算主动买入") : ""}${r.indirect.length ? tag("间接", "#888", "通过 " + r.indirect.join("、") + " 持有") : ""}${r.plan ? tag("计划", "#888", "按事先定好的交易计划（10b5-1）买入") : ""}</td></tr>`; }).join("")}</tbody></table>`);
 }
 
 /* 期权异动（uoa.json） */
