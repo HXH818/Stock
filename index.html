@@ -638,14 +638,14 @@ async function loadEarn(){
 
 /* 内部交易（insider.json）：内部人大额买入，按日期从新到旧 */
 const usdWan = v => v >= 1e8 ? "$" + (v / 1e8).toFixed(1) + "亿" : "$" + Math.round(v / 1e4) + "万";
-const INS_W = [7, 9, 9, 10, 7, 7, 7, 7, 6, 10, 10, 11];
+const INS_W = [7, 9, 14, 9, 7, 7, 7, 6, 11, 10, 13];
 async function loadIns(){
   const d = await fetch("insider.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).catch(() => null);
   if (!d || !d.buys) { $("insBody").innerHTML = '<p class="note">还没有数据：下一次后台更新时会自动生成（每天凌晨一次）。</p>'; return; }
   $("insUpd").textContent = d.updated;
   const mine = new Set([...holds, ...shorts, ...opts].map(h => h.t).concat(watch));
   const tag = (t, c, tip) => `<span class="ecat" style="border-color:${c};color:${c}" title="${tip}">${t}</span>`;
-  const head = "<tr><th>日期</th><th>代码</th><th>名称</th><th>内部人</th><th>职务</th><th>股数</th><th>成交价</th><th>金额</th><th>占持股</th><th>现价</th><th>类别</th><th>备注</th></tr>";
+  const head = "<tr><th>日期</th><th>代码</th><th>名称</th><th>职务</th><th>股数</th><th>成交价</th><th>金额</th><th>占持股</th><th>现价</th><th>类别</th><th>备注</th></tr>";
   const inst = $("insInst").checked;                        // 默认隐藏只是持股 ≥10% 的机构/大股东（不是高管、董事）
   
   const days = +$("insDays").value;                         // 默认看最近 30 天有买入的（合并行里可能包含更早的几次）
@@ -658,7 +658,7 @@ async function loadIns(){
       const ch = r.last ? (r.last / r.price - 1) * 100 : null, sub = more < 0;
       return `<tr${sub ? ` data-sub="${r.t}" style="display:none;background:#f7f8fa"` : ""}><td${sub ? ' style="padding-left:14px"' : ""}>${more > 0 ? `<a onclick="insToggle('${r.t}', this)" style="color:#2962ff;cursor:pointer;font-weight:400" title="展开这家公司最近其他内部人的买入">▸</a> ` : ""}<a href="${r.url}" target="_blank" title="${r.times > 1 ? `${r.times} 次买入：${r.first} 至 ${r.date}` : "买入日 " + r.date}，最近一次申报日 ${r.filed || "—"}；点击打开最近一次的 SEC 原始申报" style="font-weight:400;color:#333;text-decoration:underline dotted">${r.date.slice(5)}</a></td>
         <td>${sub ? "" : `<a onclick="openChart('${r.t}')">${r.t}</a>${mine.has(r.t) ? '<span style="color:#f7a600">★</span>' : ""}${r.cluster ? " " + tag("集体", "#26a69a", "90 天内 ≥ 2 位内部人买入") : ""}`}</td>
-        <td title="${r.name}">${sub ? "" : r.name}</td><td title="${r.members ? r.members.join("、") : r.who}">${r.who}</td><td title="${r.pos}">${r.pos}</td>
+        <td title="${r.name}">${sub ? "" : r.name}</td><td title="${r.members ? r.members.join("、") : r.who}">${r.group ? r.who : r.pos}</td>
         <td>${r.shares.toLocaleString()}${r.group ? ` <span style="color:#888">×${r.group}</span>` : ""}</td><td>$${r.price.toFixed(2)}</td><td><b>${usdWan(r.value)}</b></td>
         <td>${r.new ? "新建仓" : r.pct == null ? "—" : r.pct > 1 ? ">100%" : (r.pct * 100).toFixed(r.pct < 0.01 ? 2 : 0) + "%"}</td>
         <td>${r.last ? "$" + r.last.toFixed(2) + (ch == null ? "" : ` <span class="${ch >= 0 ? "bull" : "bear"}">${ch >= 0 ? "+" : ""}${ch.toFixed(1)}%</span>`) : "—"}</td>
