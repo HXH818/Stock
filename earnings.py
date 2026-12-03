@@ -95,7 +95,7 @@ def main():
     now = pd.Timestamp.now(tz=TZ)
     today = now.strftime("%Y-%m-%d")
     prev = load("earnings.json", {})
-    if prev and prev.get("ver") == VER and (prev.get("run_date") == today or now.hour < 6):      # 每天早上 6 点以后更新一次（第一次部署时立即运行）
+    if prev and prev.get("ver") == VER and (prev.get("run_date") == today or now.hour < 3):      # 每天凌晨 3 点以后更新一次（错开交易时段；改了代码会立即运行）
         print("财报：这次不需要更新"); return
     sp = {m["ticker"]: m for m in load("sp500.json", [])}
     good = {r["ticker"] for r in load("screen.json", {}).get("rows", [])}

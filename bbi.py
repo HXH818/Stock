@@ -169,33 +169,47 @@ if __name__ == "__main__":
         except Exception as e:
             print("失败:", tk, e)
 
-    # 行业板块 + 热点赛道：日线 BBI + 52 周位置
-    out["sectors"], out["themes"] = [], []
-    aum = aum_map([t for t, _ in SECTORS + THEMES], now.strftime("%Y-%m-%d"))
-    for group, lst, suffix in (("sectors", SECTORS, "板块 ETF"), ("themes", THEMES, " ETF")):
-      for tk, name in lst:
-        try:
-            h = ohlc(tk, "1y", "1d", tk)
-            if len(h) < 30:                                   # 数据太少（新上市或代码无效）就跳过
-                print("数据不足:", tk, len(h)); continue
-            r = summarize(h["Close"])
-            y = h.tail(252)                                   # 最近 52 周
-            hi, lo, c = float(y["High"].max()), float(y["Low"].min()), float(y["Close"].iloc[-1])
-            w52 = {"hi52": round(hi, 2), "lo52": round(lo, 2),
-                   "pos": round((c - lo) / (hi - lo), 4) if hi > lo else 0.5,
-                   "from_hi": round((c / hi - 1) * 100, 2), "from_lo": round((c / lo - 1) * 100, 2),
-                   "nh": bool(y["High"].iloc[-1] >= y["High"].iloc[:-1].max()),   # 今天创 52 周新高
-                   "nl": bool(y["Low"].iloc[-1] <= y["Low"].iloc[:-1].min())}     # 今天创 52 周新低
-            w52["young"] = len(h) < 240                       # 上市不足一年：52 周位置按上市以来计算
-            sig, age = ha_signal(h)
-            # 4H：1 小时线（含早盘 4:00–9:30、盘后 16:00–20:00）从 4:00 起每 4 小时一根：4–8、8–12、12–16、16–20
-            h4, r4 = h4_status(tk, now)
-            out[group].append({"ticker": tk, "name": name, **r, **w52, "new": r["bull"] and r["bars"] == 1, "sig": sig, "sig_age": age,
-                               "aum": aum.get(tk), "h4": r4})
-            save_chart(tk, {"t": tk, "name": name + suffix, "frames": {"日线": pack(h), "4H": pack(h4, intraday=True)}} if r4
-                       else {"t": tk, "name": name + suffix, **pack(h)})
-        except Exception as e:
-            print("失败:", tk, e)
+    # 晚上 20:30 到凌晨 3:30、周末：美股（含盘前盘后）不交易，价格不会变，沿用上次的数据
+    #   （ES/NQ 期货有夜盘，照常更新；持仓/关注里新加的代码照常下载）
+    try:
+        with open("data.json", encoding="utf-8") as f: old = json.load(f)
+    except Exception:
+        old = {}
+    hm = now.hour * 60 + now.minute
+    quiet = bool(old.get("sectors")) and (now.weekday() >= 5 or hm < 3 * 60 + 30 or hm > 20 * 60 + 30)
+    if quiet:
+        print("美股休市时段：板块、持仓、VIX 沿用上次的数据")
+        for k in ("sectors", "themes", "vix"):
+            if k in old: out[k] = old[k]
+
+    if not quiet:
+        # 行业板块 + 热点赛道：日线 BBI + 52 周位置
+        out["sectors"], out["themes"] = [], []
+        aum = aum_map([t for t, _ in SECTORS + THEMES], now.strftime("%Y-%m-%d"))
+        for group, lst, suffix in (("sectors", SECTORS, "板块 ETF"), ("themes", THEMES, " ETF")):
+          for tk, name in lst:
+            try:
+                h = ohlc(tk, "1y", "1d", tk)
+                if len(h) < 30:                                   # 数据太少（新上市或代码无效）就跳过
+                    print("数据不足:", tk, len(h)); continue
+                r = summarize(h["Close"])
+                y = h.tail(252)                                   # 最近 52 周
+                hi, lo, c = float(y["High"].max()), float(y["Low"].min()), float(y["Close"].iloc[-1])
+                w52 = {"hi52": round(hi, 2), "lo52": round(lo, 2),
+                       "pos": round((c - lo) / (hi - lo), 4) if hi > lo else 0.5,
+                       "from_hi": round((c / hi - 1) * 100, 2), "from_lo": round((c / lo - 1) * 100, 2),
+                       "nh": bool(y["High"].iloc[-1] >= y["High"].iloc[:-1].max()),   # 今天创 52 周新高
+                       "nl": bool(y["Low"].iloc[-1] <= y["Low"].iloc[:-1].min())}     # 今天创 52 周新低
+                w52["young"] = len(h) < 240                       # 上市不足一年：52 周位置按上市以来计算
+                sig, age = ha_signal(h)
+                # 4H：1 小时线（含早盘 4:00–9:30、盘后 16:00–20:00）从 4:00 起每 4 小时一根：4–8、8–12、12–16、16–20
+                h4, r4 = h4_status(tk, now)
+                out[group].append({"ticker": tk, "name": name, **r, **w52, "new": r["bull"] and r["bars"] == 1, "sig": sig, "sig_age": age,
+                                   "aum": aum.get(tk), "h4": r4})
+                save_chart(tk, {"t": tk, "name": name + suffix, "frames": {"日线": pack(h), "4H": pack(h4, intraday=True)}} if r4
+                           else {"t": tk, "name": name + suffix, **pack(h)})
+            except Exception as e:
+                print("失败:", tk, e)
 
     # 持仓 / 关注：为 tracked.txt 里的代码保存日线 + 4H K 线（持仓页据此计算盈亏、BBI、MACD），
     # 并把日线和 4H 状态写进 data.json 的 tracked，给 Telegram 的 4H 提醒用
@@ -203,6 +217,8 @@ if __name__ == "__main__":
     out["tracked"] = {}
     for tk in read_tracked():
         if tk in covered: continue                    # 板块/赛道已经保存过
+        if quiet and tk in old.get("tracked", {}):    # 休市时段：沿用上次的数据
+            out["tracked"][tk] = old["tracked"][tk]; continue
         try:
             name = tk
             try:
@@ -217,16 +233,17 @@ if __name__ == "__main__":
         except Exception as e:
             print("失败:", tk, e)
 
-    # VIX：最新值和涨跌；图表只画 K 线 + MACD（不画 BBI）
-    try:
-        v = ohlc("^VIX", "1y", "1d", "VIX")
-        c = v["Close"]
-        out["vix"] = {"value": round(float(c.iloc[-1]), 2),
-                      "chg": round(float(c.iloc[-1] - c.iloc[-2]), 2),
-                      "pct": round(float(c.iloc[-1] / c.iloc[-2] - 1) * 100, 2)}
-        save_chart("VIX", {"t": "VIX", "name": "VIX恐慌指数", "nobbi": True, **pack(v)})
-    except Exception as e:
-        print("失败: ^VIX", e)
+    if not quiet:
+        # VIX：最新值和涨跌；图表只画 K 线 + MACD（不画 BBI）
+        try:
+            v = ohlc("^VIX", "1y", "1d", "VIX")
+            c = v["Close"]
+            out["vix"] = {"value": round(float(c.iloc[-1]), 2),
+                          "chg": round(float(c.iloc[-1] - c.iloc[-2]), 2),
+                          "pct": round(float(c.iloc[-1] / c.iloc[-2] - 1) * 100, 2)}
+            save_chart("VIX", {"t": "VIX", "name": "VIX恐慌指数", "nobbi": True, **pack(v)})
+        except Exception as e:
+            print("失败: ^VIX", e)
 
     with open("data.json", "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False)
