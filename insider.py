@@ -17,7 +17,7 @@ import requests
 import yfinance as yf
 from earnings import load, tracked, growth_list, us_list, BIG, TZ
 
-VER = 8                                                      # 输出格式版本：改了就重新生成 insider.json
+VER = 9                                                      # 输出格式版本：改了就重新生成 insider.json
 CACHE_VER = 2                                                # 缓存版本：改了才重新下载 90 天的申报
 DAYS = 90
 MIN_VALUE, MIN_PCT, MIN_PCT_VALUE = 1e6, 0.10, 1e5
@@ -65,6 +65,7 @@ def parse(txt, url):
     doc = ET.fromstring(m.group(1).strip())
     if doc.findtext("documentType", "").strip() != "4": return None
     t = (doc.findtext("issuer/issuerTradingSymbol") or "").strip().upper()
+    icik = (doc.findtext("issuer/issuerCik") or "").strip().lstrip("0")   # 发行公司（不是申报人）
     owner = doc.find("reportingOwner")
     who = (owner.findtext("reportingOwnerId/rptOwnerName") or "").strip()
     r = owner.find("reportingOwnerRelationship")
@@ -89,7 +90,7 @@ def parse(txt, url):
     if not sh: return None
     total = sum(hold.values())
     before = total - sh
-    return {"t": t, "date": date[:10], "who": who.title(), "pos": position(rel), "shares": int(sh), "price": round(value / sh, 2),
+    return {"t": t, "icik": icik, "date": date[:10], "who": who.title(), "pos": position(rel), "shares": int(sh), "price": round(value / sh, 2),
             "value": round(value), "pct": round(sh / before, 4) if before > 0 else None, "new": before <= 0,
             "indirect": sorted(ind), "plan": plan, "url": url}
 
@@ -133,6 +134,22 @@ def main():
     c = load("insider_cache.json", {})
     if c.get("ver") != CACHE_VER: c = {}
     done, rows = set(c.get("days", [])), c.get("rows", [])
+    got = set()
+    fixed = []                                               # 旧缓存的记录没存发行公司：重新下载这几份申报，按发行公司重新归类
+    for r in rows:
+        if "icik" in r: fixed.append(r); continue
+        m = re.search(r"/data/(\d+)/(\d{10})(\d{2})(\d{6})/", r["url"])
+        if not m: continue
+        acc = f"{m.group(2)}-{m.group(3)}-{m.group(4)}"
+        try:
+            x = parse(get(f"https://www.sec.gov/Archives/edgar/data/{m.group(1)}/{acc}.txt"), "")
+        except Exception as e:
+            print("Form 4 失败:", acc, type(e).__name__); continue
+        if x and x["icik"] in cik:
+            x.update({"t": cik[x["icik"]], "filed": r.get("filed"),
+                      "url": f"https://www.sec.gov/Archives/edgar/data/{x['icik']}/{m.group(2)}{m.group(3)}{m.group(4)}/"})
+            if all(x["url"] != y["url"] for y in fixed): fixed.append(x)
+    rows = fixed
     have = {r["url"] for r in rows}
     old = set(c.get("ciks", [])) & set(cik)
     bf = c.get("backfill") or {"ciks": [], "days": []}
@@ -162,15 +179,17 @@ def main():
             p = line.split()
             if len(p) < 4 or p[-3] not in want: continue
             acc = p[-1].rsplit("/", 1)[-1][:-4]
-            url = f"https://www.sec.gov/Archives/edgar/data/{p[-3]}/{acc.replace('-', '')}/"
-            if url in have: continue
+            if acc in got: continue                          # 同一份申报在目录里按发行公司、申报人各列一次
+            got.add(acc)
             try:
                 txt = get("https://www.sec.gov/Archives/" + p[-1]); n_files += 1
-                r = parse(txt, url)
+                r = parse(txt, "")
             except Exception as e:
                 print("Form 4 失败:", p[-1], type(e).__name__); continue
-            if r:
-                r["t"] = cik[p[-3]]; r["filed"] = key; rows.append(r); have.add(url)
+            if r and r["icik"] in cik:                       # 只要发行公司在范围里的（如巴菲特买 LEN，算 LEN，不算 BRK-B）
+                r["url"] = f"https://www.sec.gov/Archives/edgar/data/{r['icik']}/{acc.replace('-', '')}/"
+                if r["url"] not in have:
+                    r["t"] = cik[r["icik"]]; r["filed"] = key; rows.append(r); have.add(r["url"])
         n_days += 1
         if key not in done: done.add(key)
         bf_done.add(key)
@@ -208,6 +227,18 @@ def main():
         big.append({**rs[0], "who": f"{len(rs)} 位{pos.pop() if len(pos) == 1 else '内部人'}", "group": len(rs),
                     "members": [r["who"] for r in rs], "value": sum(r["value"] for r in rs), "pct": None, "new": False,
                     "indirect": sorted({x for r in rs for x in r["indirect"]}), "plan": any(r["plan"] for r in rs)})
+    agg = {}                                                 # 同一个人在同一家公司多次买入 → 合并成一行（最近日期、总股数、均价、总金额）
+    for r in sorted(big, key=lambda r: r["date"]):
+        k = (r["t"], r["who"]) if not r.get("group") else id(r)
+        if k not in agg: agg[k] = dict(r, times=1, first=r["date"]); continue
+        a = agg[k]
+        base = a["shares"] / a["pct"] if a["pct"] else None  # 第一次买入前的持股
+        a.update({"date": r["date"], "url": r["url"], "filed": r.get("filed"), "times": a["times"] + 1,
+                  "shares": a["shares"] + r["shares"], "value": a["value"] + r["value"],
+                  "indirect": sorted(set(a["indirect"]) | set(r["indirect"])), "plan": a["plan"] or r["plan"]})
+        a["price"] = round(a["value"] / a["shares"], 2)
+        a["pct"] = round(a["shares"] / base, 4) if base else None
+    big = list(agg.values())
     people = {}                                              # 集体：不同内部人主动买入（统一购买不算）
     for r in big:
         if not r.get("group"): people.setdefault(r["t"], set()).add(r["who"])
