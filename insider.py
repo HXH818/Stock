@@ -16,7 +16,7 @@ import requests
 import yfinance as yf
 from earnings import load, tracked, growth_list, BIG, TZ
 
-VER = 5                                                      # 输出格式版本：改了就重新生成 insider.json
+VER = 6                                                      # 输出格式版本：改了就重新生成 insider.json
 CACHE_VER = 2                                                # 缓存版本：改了才重新下载 90 天的申报
 DAYS = 90
 MIN_VALUE, MIN_PCT, MIN_PCT_VALUE = 1e6, 0.10, 1e5
@@ -166,8 +166,10 @@ def main():
     for r in mine: people.setdefault(r["t"], set()).add(r["who"])
     big = [dict(r) for r in mine if len(people[r["t"]]) >= 3 or
            r["value"] >= MIN_VALUE or (r["value"] >= MIN_PCT_VALUE and (r["new"] or (r["pct"] or 0) >= MIN_PCT))]
-    uniq = {}                                                # 同一笔买入由几个关联主体分别申报（如家族信托 + 控股公司）：只留一条
-    for r in big: uniq.setdefault((r["t"], r["date"], r["shares"], r["price"]), r)
+    uniq = {}                                                # 同一笔买入由几个关联大股东主体分别申报（如家族信托 + 控股公司）：只留一条
+    for r in big:                                            # （几位董事各自买了同样股数的不合并）
+        k = (r["t"], r["date"], r["shares"], r["price"]) if r["pos"] == "大股东(≥10%)" else id(r)
+        uniq.setdefault(k, r)
     big = list(uniq.values())
     for r in big:                                            # 通过新账户间接买入：申报里只列这个账户，不代表他以前没有股票
         if r["indirect"] and r["new"]: r["new"] = False
