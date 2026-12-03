@@ -18,7 +18,7 @@ import requests
 import yfinance as yf
 from earnings import load, tracked, growth_list, us_list, BIG, TZ
 
-VER = 11                                                      # 输出格式版本：改了就重新生成 insider.json
+VER = 12                                                      # 输出格式版本：改了就重新生成 insider.json
 CACHE_VER = 2                                                # 缓存版本：改了才重新下载 90 天的申报
 DAYS = 90
 MIN_VALUE, MIN_PCT, MIN_PCT_VALUE = 1e6, 0.10, 1e5
@@ -101,7 +101,8 @@ def main():
     now = pd.Timestamp.now(tz=TZ)
     today = now.strftime("%Y-%m-%d")
     prev = load("insider.json", {})
-    pending = bool(load("insider_cache.json", {}).get("backfill"))   # 新加的公司还没补完：每次运行都接着补
+    pc = load("insider_cache.json", {})
+    pending = bool(pc.get("backfills") or pc.get("backfill"))   # 新加的公司还没补完：每次运行都接着补
     if prev and prev.get("ver") == VER and not pending and (prev.get("run_date") == today or now.hour < 3):
         print("内部交易：这次不需要更新"); return
     email = os.environ.get("SEC_EMAIL", "").strip()
@@ -155,24 +156,25 @@ def main():
     rows = fixed
     have = {r["url"] for r in rows}
     old = set(c.get("ciks", [])) & set(cik)
-    bf = c.get("backfill") or {"ciks": [], "days": []}
-    bf_ciks = (set(bf["ciks"]) & set(cik)) - old
-    new = set(cik) - old - bf_ciks
-    if new:                                                  # 又有新公司：并进补读名单，从头补
-        bf_ciks |= new; bf["days"] = []
-    bf_done = set(bf["days"])
+    # 补读：每批新加的公司单独记进度（以前新加一家会让正在补的全部从头再来）
+    groups = [{"ciks": (set(g["ciks"]) & set(cik)) - old, "days": set(g["days"])}
+              for g in (c.get("backfills") or ([c["backfill"]] if c.get("backfill") else []))]
+    groups = [g for g in groups if g["ciks"]]
+    new = set(cik) - old - set().union(*[g["ciks"] for g in groups])
+    if new: groups.append({"ciks": new, "days": set()})
     start = (now - pd.Timedelta(days=DAYS + 3)).normalize().tz_localize(None)
     end = now.normalize().tz_localize(None) - pd.Timedelta(days=1)
     hol = USFederalHolidayCalendar().holidays(start, end)    # 联邦假日 SEC 不开门，没有当天的目录（以前会一直卡在补读）
     window = list(pd.bdate_range(start, end, freq="C", holidays=hol))
-    todo = [d for d in window if d.strftime("%Y-%m-%d") not in done or (bf_ciks and d.strftime("%Y-%m-%d") not in bf_done)]
+    todo = [d for d in window if d.strftime("%Y-%m-%d") not in done or any(d.strftime("%Y-%m-%d") not in g["days"] for g in groups)]
     todo.sort(key=lambda d: d.strftime("%Y-%m-%d") in done)  # 先读新日期（所有公司），再补读老日期（新公司）
     t0, n_files, n_days = time.time(), 0, 0
     for d in todo:
         if time.time() - t0 > TIME_LIMIT:
             print("内部交易：这次下载时间到了，剩下的下次接着补"); break
         ds, key = d.strftime("%Y%m%d"), d.strftime("%Y-%m-%d")
-        want = (old | bf_ciks) if key not in done else bf_ciks
+        want = old.union(*[g["ciks"] for g in groups]) if key not in done else \
+               set().union(*[g["ciks"] for g in groups if key not in g["days"]])
         try:
             idx = get(f"https://www.sec.gov/Archives/edgar/daily-index/{d.year}/QTR{(d.month - 1) // 3 + 1}/form.{ds}.idx")
         except Exception as e:
@@ -196,16 +198,19 @@ def main():
                 if r["url"] not in have:
                     r["t"] = cik[r["icik"]]; r["filed"] = key; rows.append(r); have.add(r["url"])
         n_days += 1
-        if key not in done: done.add(key)
-        bf_done.add(key)
-    if bf_ciks and all(d.strftime("%Y-%m-%d") in bf_done for d in window):
-        old |= bf_ciks; bf_ciks = set()                      # 补完了：并进老公司
+        done.add(key)
+        for g in groups: g["days"].add(key)
+    for g in groups:
+        if all(d.strftime("%Y-%m-%d") in g["days"] for d in window):
+            old |= g["ciks"]; g["ciks"] = set()              # 这批补完了：并进老公司
+    groups = [g for g in groups if g["ciks"]]
+    bf_ciks = set().union(*[g["ciks"] for g in groups])
     cut = (now - pd.Timedelta(days=DAYS)).strftime("%Y-%m-%d")
     rows = [r for r in rows if r["date"] >= cut]
     keep = (now - pd.Timedelta(days=DAYS + 10)).strftime("%Y-%m-%d")
     with open("insider_cache.json", "w", encoding="utf-8") as f:
         json.dump({"ver": CACHE_VER, "ciks": sorted(old), "days": sorted(x for x in done if x >= keep),
-                   "backfill": {"ciks": sorted(bf_ciks), "days": sorted(x for x in bf_done if x >= keep)} if bf_ciks else None,
+                   "backfills": [{"ciks": sorted(g["ciks"]), "days": sorted(x for x in g["days"] if x >= keep)} for g in groups] or None,
                    "rows": rows}, f, ensure_ascii=False)
 
     # 大额筛选 + 集体 + 现价
