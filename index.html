@@ -1130,9 +1130,30 @@ function renderHist(){
   const win = r.filter(x => x.pct > 0).length, avg = r.reduce((s, x) => s + x.pct, 0) / r.length, tot = r.reduce((s, x) => s + x.pl, 0);
   $("histList").innerHTML = `<div class="breadth">共 ${r.length} 笔 ｜ 胜率 ${(win / r.length * 100).toFixed(1)}% ｜ 平均盈亏 <b class="${avg >= 0 ? "bull" : "bear"}">${sgn(avg)}%</b> ｜ 累计盈亏 <b class="${tot >= 0 ? "bull" : "bear"}">${money(tot)}</b></div>
     <table class="sc hold"><thead><tr><th>代码</th><th>开仓日</th><th>开仓价</th><th>平仓日</th><th>平仓价</th><th>股数</th><th>盈亏</th><th>盈亏金额</th><th>原因</th><th></th></tr></thead><tbody>
-    ${r.map((x, i) => `<tr><td>${dirTag(x.side)}<b>${x.t}</b></td><td>${x.date}</td><td>${x.side === "O" ? usd0(x.price * 100) : x.price.toFixed(2)}</td><td>${x.sdate}</td><td>${x.side === "O" ? usd0(x.sell * 100) : x.sell.toFixed(2)}</td><td>${x.side === "O" ? x.shares / 100 + " 张" : x.shares}</td>
-      <td class="${x.pct >= 0 ? "bull" : "bear"}">${sgn(x.pct)}%</td><td class="${x.pl >= 0 ? "bull" : "bear"}">${money(x.pl)}</td><td>${x.why}</td>
-      <td><button class="mini" style="color:#999" onclick="delHist(${i})">删除</button></td></tr>`).reverse().join("")}</tbody></table>`;
+    ${histGroups(r).map(([t, g]) => {
+      // 每个标的一行（正股、期权合并）：开仓日 = 最早、平仓日 = 最近、盈亏金额 = 合计、盈亏% = 合计盈亏 ÷ 合计成本；点击展开每一笔
+      const pl = g.reduce((s, x) => s + x.pl, 0), cost = g.reduce((s, x) => s + x.price * x.shares, 0), pct = cost ? pl / cost * 100 : 0;
+      const nS = g.filter(x => x.side !== "O").length, nO = g.length - nS, sides = [...new Set(g.map(x => x.side || "L"))];
+      const head = `<tr style="cursor:pointer" onclick="histToggle('${t}', this)"><td><span style="color:#2962ff">▸</span> ${sides.map(dirTag).join("")}<b>${t}</b></td>
+        <td>${g.reduce((m, x) => x.date < m ? x.date : m, g[0].date)}</td><td>—</td><td>${g[0].sdate}</td><td>—</td>
+        <td>${g.length} 笔</td><td class="${pct >= 0 ? "bull" : "bear"}">${sgn(pct)}%</td><td class="${pl >= 0 ? "bull" : "bear"}"><b>${money(pl)}</b></td>
+        <td style="color:#888">${[nS ? `正股 ${nS} 笔` : "", nO ? `期权 ${nO} 笔` : ""].filter(Boolean).join(" · ")}</td><td></td></tr>`;
+      return head + g.map(x => `<tr data-hist="${t}" style="display:none;background:#f7f8fa"><td style="padding-left:22px">${dirTag(x.side)}${x.t}</td><td>${x.date}</td><td>${x.side === "O" ? usd0(x.price * 100) : x.price.toFixed(2)}</td><td>${x.sdate}</td><td>${x.side === "O" ? usd0(x.sell * 100) : x.sell.toFixed(2)}</td><td>${x.side === "O" ? x.shares / 100 + " 张" : x.shares}</td>
+        <td class="${x.pct >= 0 ? "bull" : "bear"}">${sgn(x.pct)}%</td><td class="${x.pl >= 0 ? "bull" : "bear"}">${money(x.pl)}</td><td>${x.why}</td>
+        <td><button class="mini" style="color:#999" onclick="event.stopPropagation();delHist(${x.i})">删除</button></td></tr>`).join("");
+    }).join("")}</tbody></table>`;
+}
+// 历史交易按标的分组（期权取名称里的标的代码），组内按平仓日从新到旧，组按最近平仓日从新到旧
+function histGroups(r){
+  const m = {};
+  r.forEach((x, i) => (m[x.t.split(" ")[0]] = m[x.t.split(" ")[0]] || []).push({...x, i}));
+  const gs = Object.entries(m).map(([t, g]) => [t, g.sort((a, b) => b.sdate.localeCompare(a.sdate) || b.i - a.i)]);
+  return gs.sort((a, b) => b[1][0].sdate.localeCompare(a[1][0].sdate));
+}
+function histToggle(t, tr){
+  const rows = document.querySelectorAll(`#histList tr[data-hist="${t}"]`), show = rows[0] && rows[0].style.display === "none";
+  rows.forEach(r => r.style.display = show ? "" : "none");
+  tr.querySelector("span").textContent = show ? "▾" : "▸";
 }
 async function addHold(s){
   const msg = $("addMsg" + s), t = $("fT" + s).value.trim().toUpperCase().replace(/^.*:/, ""), date = $("fD" + s).value, price = parseFloat($("fP" + s).value), shares = parseFloat($("fN" + s).value);
