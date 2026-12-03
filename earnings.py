@@ -67,6 +67,22 @@ def growing(t):
     ok = rq is not None and ry is not None and rq > 0.05 and ry > 0
     return ok, {"name": i.get("shortName") or t, "sector": GICS.get(i.get("sector"), i.get("sector") or "")}
 
+def growth_list(sp, today):
+    """成长名单（给内部交易用）：不在标普 500、市值 > 100 亿、营收在增长的美国公司；结果缓存 7 天（growth.json）"""
+    c = load("growth.json", {})
+    if c.get("date") and (pd.Timestamp(today) - pd.Timestamp(c["date"])).days < 7:
+        return c["rows"]
+    rows = {}
+    for t in us_big(sp):
+        try:
+            ok, m = growing(t)
+            if ok: rows[t] = m
+        except Exception as e:
+            print("营收失败:", t, type(e).__name__)
+    with open("growth.json", "w", encoding="utf-8") as f:
+        json.dump({"date": today, "rows": rows}, f, ensure_ascii=False)
+    return rows
+
 def one(t, today):
     tk = yf.Ticker(t)
     cal = tk.calendar or {}

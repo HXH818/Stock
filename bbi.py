@@ -266,4 +266,10 @@ if __name__ == "__main__":
         earnings.main()
     except Exception as e:
         print("失败: 财报", e)
+    # 内部交易（每天一次，写入 insider.json）
+    try:
+        import insider
+        insider.main()
+    except Exception as e:
+        print("失败: 内部交易", e)
     print(json.dumps({k: out[k] for k in ("updated", "items")}, ensure_ascii=False, indent=1))
