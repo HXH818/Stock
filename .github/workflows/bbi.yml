@@ -32,6 +32,8 @@ jobs:
           python-version: "3.12"
       - run: pip install yfinance pandas requests lxml
       - run: python bbi.py
+        env:
+          SEC_EMAIL: ${{ secrets.SEC_EMAIL }}     # 内部交易：SEC 要求请求里带联系方式
       - name: 选股（每天收盘后一次）
         run: python screen.py
         continue-on-error: true
