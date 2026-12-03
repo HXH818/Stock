@@ -101,7 +101,30 @@ def ohlc(tk, period, interval, key=None, prepost=False):
         k.index = k.index.tz_convert(TZ)
     if interval == "1d" and key:
         k = patch_daily(k, key)
+        k = fill_from_hourly(tk, k, key)
     return k
+
+def fill_from_hourly(tk, k, key):
+    """日线中间还缺一段（上次保存的也没有，例如 SNDK 11/20–12/2）：用 1 小时 K 线（正常交易时段）合成缺的日线。
+       判断缺口：最近 60 天里相邻两根日线隔了 4 天以上（节假日最多隔 4 天）"""
+    recent = k[k.index >= k.index[-1] - pd.Timedelta(days=60)] if not k.empty else k
+    if len(recent) < 2 or not (recent.index.to_series().diff() > pd.Timedelta(days=4)).any():
+        return k
+    try:
+        h = yf.Ticker(tk).history(period="60d", interval="1h", prepost=False)[["Open", "High", "Low", "Close"]].dropna()
+    except Exception:
+        return k
+    if h.empty: return k
+    h.index = h.index.tz_convert(TZ)
+    have = set(k.index.strftime("%Y-%m-%d"))
+    g = h.groupby(h.index.strftime("%Y-%m-%d"))
+    day = g.agg({"Open": "first", "High": "max", "Low": "min", "Close": "last"})
+    miss = [d for d in day.index if d not in have and d < k.index[-1].strftime("%Y-%m-%d")]
+    if not miss: return k
+    print("用 1 小时线补日线:", key, miss)
+    rows = day.loc[miss]
+    rows.index = pd.DatetimeIndex([pd.Timestamp(d, tz=TZ) for d in miss])
+    return pd.concat([k, rows]).sort_index()
 
 def patch_daily(k, key):
     """雅虎偶尔返回不完整的日线：缺了最新一天（数据"倒退"），或者中间少了一段。
