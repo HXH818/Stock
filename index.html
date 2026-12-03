@@ -218,7 +218,7 @@
     <div class="view" id="v-ins">
       <h2 class="hh" style="margin:0 4px 2px"><small id="insUpd" style="margin-left:0;color:#111"></small>
         <select id="insDays" onchange="loadIns()" style="font-size:12px;margin-left:16px"><option value="30">最近 30 天</option><option value="90">最近 90 天</option></select>
-        <label style="font-size:12px;font-weight:400;color:#666;margin-left:12px;cursor:pointer"><input type="checkbox" id="insInst" onchange="loadIns()"> 显示机构大股东</label></h2>
+        <label style="font-size:12px;font-weight:400;color:#666;margin-left:12px;cursor:pointer"><input type="checkbox" id="insInst" onchange="loadIns()" title="勾选后显示只是持股 ≥10% 的机构大股东的买入"> 机构</label></h2>
       <div id="insBody"><p class="note">加载中…</p></div>
       <p class="note" style="line-height:1.9">内部人 = 高管、董事、持股 ≥10% 的大股东；买卖自家股票要在 2 个工作日内向美国证监会申报（Form 4），所以数据会晚 2 天左右<br>
         只看买入：内部人自掏腰包买自家股票（交易代码 P），说明他们看好公司；期权行权、股票奖励、赠与都不算，卖出（大多是交税、分散投资、计划减持）不列<br>
@@ -630,7 +630,7 @@ async function loadEarn(){
     return `<div class="edate">${day.slice(5)} 周${WEEK[dt.getDay()]}<small>${rs.length} 家${ten ? " · 部分待定" : ""}</small></div>
       <table class="sc etab"><colgroup><col style="width:6.9%"><col style="width:11.6%"><col style="width:17.8%"><col style="width:9.4%"><col style="width:9.8%"><col style="width:14.3%"><col style="width:9.4%"><col style="width:10.0%"><col style="width:10.8%"></colgroup><thead>${head}</thead><tbody>${rs.map(r => { const s = st[r.t];
         return `<tr><td>${r.when || "—"}</td><td><a onclick="openChart('${r.t}')">${r.t}</a>${mine.has(r.t) ? '<span style="color:#f7a600">★</span>' : ""}${r.tentative ? ' <span class="ecat">待定</span>' : ""}</td>
-          <td>${r.name}</td><td>${SEC[r.sector] || r.sector}</td><td>${mc(r.mcap)}</td><td>${r.cats.map(c => `<span class="ecat">${c}</span>`).join("")}</td>
+          <td>${r.name}</td><td>${SEC[r.sector] || r.sector}</td><td>${mc(r.mcap)}</td><td>${r.cats.map(c => `<span class="ecat">${catLabel(c, r.t)}</span>`).join("")}</td>
           <td>${r.eps == null ? "—" : "$" + r.eps.toFixed(2)}</td><td>${yi(r.rev)}</td>
           <td>${s ? `<span class="${s.bull ? "bull" : "bear"}">${s.bull ? "▲" : "▼"} ${s.pct > 0 ? "+" : ""}${s.pct}%</span>` : "—"}</td></tr>`; }).join("")}</tbody></table>`;
   }).join("") : '<p class="note">未来 30 天没有符合条件的公司发财报。</p>');
@@ -638,7 +638,13 @@ async function loadEarn(){
 
 /* 内部交易（insider.json）：内部人大额买入，按日期从新到旧 */
 const usdWan = v => v >= 1e8 ? "$" + (v / 1e8).toFixed(1) + "亿" : "$" + Math.round(v / 1e4) + "万";
-const INS_W = [6.6, 8.4, 14, 10, 6.9, 6.9, 6.9, 6.4, 11.1, 11, 11.8];
+const INS_W = [6.6, 10, 12, 7, 8, 7, 7, 6.4, 12, 12, 12];
+// "持仓/关注" 类别按你自己的数据细分：只在持仓里 → 持仓；只在关注里 → 关注；两边都有 → 持仓/关注
+function catLabel(c, t){
+  if (c !== "持仓/关注") return c;
+  const h = [...holds, ...shorts, ...opts].some(x => x.t === t), w = watch.includes(t);
+  return h && w ? "持仓/关注" : h ? "持仓" : w ? "关注" : c;
+}
 async function loadIns(){
   const d = await fetch("insider.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).catch(() => null);
   if (!d || !d.buys) { $("insBody").innerHTML = '<p class="note">还没有数据：下一次后台更新时会自动生成（每天凌晨一次）。</p>'; return; }
@@ -662,9 +668,9 @@ async function loadIns(){
         <td>${r.shares.toLocaleString()}${r.group ? ` <span style="color:#888">×${r.group}</span>` : ""}</td><td>$${r.price.toFixed(2)}</td><td><b>${usdWan(r.value)}</b></td>
         <td>${r.new ? tag("建仓", "#26a69a", "买入前一股都没有") : r.pct == null ? "—" : r.pct > 1 ? tag(r.pct.toFixed(r.pct >= 10 ? 0 : 1) + " 倍", "#26a69a", "这次买入的股数是他原有持股的 " + r.pct.toFixed(1) + " 倍") : (r.pct * 100).toFixed(r.pct < 0.01 ? 2 : 0) + "%"}</td>
         <td>${r.last ? "$" + r.last.toFixed(2) + (ch == null ? "" : ` <span class="${ch >= 0 ? "bull" : "bear"}">${ch >= 0 ? "+" : ""}${ch.toFixed(1)}%</span>`) : "—"}</td>
-        <td>${sub ? "" : r.cats.map(c => `<span class="ecat">${c}</span>`).join("")}</td>
+        <td>${sub ? "" : r.cats.map(c => `<span class="ecat">${catLabel(c, r.t)}</span>`).join("")}</td>
         <td>${more > 0 ? `<span class="ecat" style="border-color:#2962ff;color:#2962ff;cursor:pointer" onclick="insToggle('${r.t}', this.closest('tr').querySelector('td a'))" title="点击展开">另 ${more} 人</span>` : ""}${r.times > 1 ? tag(r.times + " 次", "#2962ff", `${r.first} 至 ${r.date} 共买入 ${r.times} 次，已合并：股数、金额为合计，成交价为均价`) : ""}${r.group ? tag("统一购买", "#888", r.group + " 人同一天买入相同股数、相同价格，多半是公司统一安排（如董事费买股），不算主动买入") : ""}${r.indirect.length ? tag("间接", "#888", "通过 " + r.indirect.join("、") + " 持有") : ""}${r.plan ? tag("计划", "#888", "按事先定好的交易计划（10b5-1）买入") : ""}</td></tr>`; };
-  $("insBody").innerHTML = `<div class="breadth">检查 ${d.n} 家 ｜ 最近 ${days} 天 ｜ ${groups.length} 家公司 · ${rs.length} 位内部人买入${!inst && inWin.length > rs.length ? `（另有机构大股东 ${inWin.length - rs.length} 笔，已隐藏）` : ""}${d.pending ? ` ｜ <span style="color:#f7a600">还有 ${d.pending} 家在补读过去 90 天的数据，每 30 分钟接着补</span>` : ""}</div>` + (!rs.length ? '<p class="note">最近没有符合条件的买入。</p>' :
+  $("insBody").innerHTML = `<div class="breadth">检查 ${d.n} 家 ｜ 最近 ${days} 天 ｜ ${groups.length} 家公司 · ${rs.length} 位内部人买入${d.pending ? ` ｜ <span style="color:#f7a600">还有 ${d.pending} 家在补读过去 90 天的数据，每 30 分钟接着补</span>` : ""}</div>` + (!rs.length ? '<p class="note">最近没有符合条件的买入。</p>' :
     `<table class="sc etab"><colgroup>${INS_W.map(w => `<col style="width:${w}%">`).join("")}</colgroup><thead>${head}</thead><tbody>${groups.map(([t, g]) =>
       row(g[0], g.length - 1) + g.slice(1).map(r => row(r, -1)).join("")).join("")}</tbody></table>`);
 }
