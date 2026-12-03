@@ -18,7 +18,7 @@ import requests
 import yfinance as yf
 from earnings import load, tracked, growth_list, us_list, BIG, TZ
 
-VER = 10                                                      # 输出格式版本：改了就重新生成 insider.json
+VER = 11                                                      # 输出格式版本：改了就重新生成 insider.json
 CACHE_VER = 2                                                # 缓存版本：改了才重新下载 90 天的申报
 DAYS = 90
 MIN_VALUE, MIN_PCT, MIN_PCT_VALUE = 1e6, 0.10, 1e5
@@ -27,7 +27,7 @@ TIME_LIMIT = 15 * 60                                         # 每次运行最�
 MIN_CLUSTER_VALUE = 1e4                                      # 算集体买入时，每笔至少 1 万美元
 POS = [("chief executive", "CEO"), ("ceo", "CEO"), ("chief financial", "CFO"), ("cfo", "CFO"), ("chief operating", "COO"),
        ("coo", "COO"), ("chief technology", "CTO"), ("cto", "CTO"), ("vice president", "副总裁"), ("evp", "副总裁"), ("svp", "副总裁"),
-       ("president", "总裁"), ("chairman", "董事长"), ("chair", "董事长"), ("general counsel", "法务总监"), ("founder", "创始人")]
+       ("president", "总裁"), ("chairman", "董事长"), ("chair", "董事长"), ("general counsel", "法务总监"), ("chief legal", "法务总监"), ("chief accounting", "首席会计官"), ("founder", "创始人")]
 S = requests.Session()
 _last = [0.0]
 
@@ -73,6 +73,8 @@ def parse(txt, url):
     flag = lambda k: (r.findtext(k) or "").strip().lower() in ("1", "true")
     rel = {"dir": flag("isDirector"), "off": flag("isOfficer"), "ten": flag("isTenPercentOwner"),
            "title": (r.findtext("officerTitle") or "").strip()}
+    if "remark" in rel["title"].lower():                     # 职务写 "See Remarks"：真正的职务写在申报末尾的备注里
+        rel["title"] = re.sub(r"\s+", " ", (doc.findtext("remarks") or "").strip())[:80]
     plan = (doc.findtext("aff10b5One") or "").strip().lower() in ("1", "true")
     hold = {}                                               # 每种持有方式交易后的持股（用来算原有持股）
     sh = value = 0; date = None; ind = set()
@@ -136,9 +138,9 @@ def main():
     if c.get("ver") != CACHE_VER: c = {}
     done, rows = set(c.get("days", [])), c.get("rows", [])
     got = set()
-    fixed = []                                               # 旧缓存的记录没存发行公司：重新下载这几份申报，按发行公司重新归类
+    fixed = []                                               # 旧缓存的记录没存发行公司、或职务是 "See Remarks"：重新下载这几份申报再解析
     for r in rows:
-        if "icik" in r: fixed.append(r); continue
+        if "icik" in r and "remark" not in r["pos"].lower(): fixed.append(r); continue
         m = re.search(r"/data/(\d+)/(\d{10})(\d{2})(\d{6})/", r["url"])
         if not m: continue
         acc = f"{m.group(2)}-{m.group(3)}-{m.group(4)}"
