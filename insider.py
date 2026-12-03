@@ -5,7 +5,8 @@
 #   范围：优质 + 龙头 + 成长 + 你的全部持仓/关注（持仓/关注不限市值，只要在美国证监会申报 Form 4）
 #   只算交易代码 P（公开市场或私下认购买入）；期权行权、股票奖励、赠与都不算
 #   大额：金额 ≥ 100 万美元，或者金额 ≥ 10 万美元且占他原有持股 ≥ 10%（或者新建仓）
-#   集体：同一家公司 90 天内 ≥ 2 位内部人大额买入
+#   集体：同一家公司 90 天内 ≥ 2 位内部人买入（每笔 ≥ 1 万美元）
+#   另外：90 天内 ≥ 3 位内部人买入的公司，每笔都列出来，金额小也列（多人同时出手本身就是信号）
 #   SEC 要求请求里带联系方式：GitHub Secret SEC_EMAIL；每秒最多 10 个请求
 #   由 bbi.py 调用，每天凌晨 3 点以后运行一次
 import json, os, re, time
@@ -15,10 +16,11 @@ import requests
 import yfinance as yf
 from earnings import load, tracked, growth_list, BIG, TZ
 
-VER = 4                                                      # 输出格式版本：改了就重新生成 insider.json
+VER = 5                                                      # 输出格式版本：改了就重新生成 insider.json
 CACHE_VER = 2                                                # 缓存版本：改了才重新下载 90 天的申报
 DAYS = 90
 MIN_VALUE, MIN_PCT, MIN_PCT_VALUE = 1e6, 0.10, 1e5
+MIN_CLUSTER_VALUE = 1e4                                      # 算集体买入时，每笔至少 1 万美元
 POS = [("chief executive", "CEO"), ("ceo", "CEO"), ("chief financial", "CFO"), ("cfo", "CFO"), ("chief operating", "COO"),
        ("coo", "COO"), ("chief technology", "CTO"), ("cto", "CTO"), ("vice president", "副总裁"), ("evp", "副总裁"), ("svp", "副总裁"),
        ("president", "总裁"), ("chairman", "董事长"), ("chair", "董事长"), ("general counsel", "法务总监"), ("founder", "创始人")]
@@ -159,15 +161,16 @@ def main():
         json.dump({"ver": CACHE_VER, "ciks": sorted(set(cik) | old), "days": sorted(x for x in done if x >= keep), "seen": sorted(seen)[-20000:], "rows": rows}, f, ensure_ascii=False)
 
     # 大额筛选 + 集体 + 现价
-    big = [dict(r) for r in rows if r["t"] in cats and
-           (r["value"] >= MIN_VALUE or (r["value"] >= MIN_PCT_VALUE and (r["new"] or (r["pct"] or 0) >= MIN_PCT)))]
+    mine = [r for r in rows if r["t"] in cats and r["value"] >= MIN_CLUSTER_VALUE]
+    people = {}                                              # 每家公司 90 天内买入的内部人
+    for r in mine: people.setdefault(r["t"], set()).add(r["who"])
+    big = [dict(r) for r in mine if len(people[r["t"]]) >= 3 or
+           r["value"] >= MIN_VALUE or (r["value"] >= MIN_PCT_VALUE and (r["new"] or (r["pct"] or 0) >= MIN_PCT))]
     uniq = {}                                                # 同一笔买入由几个关联主体分别申报（如家族信托 + 控股公司）：只留一条
     for r in big: uniq.setdefault((r["t"], r["date"], r["shares"], r["price"]), r)
     big = list(uniq.values())
     for r in big:                                            # 通过新账户间接买入：申报里只列这个账户，不代表他以前没有股票
         if r["indirect"] and r["new"]: r["new"] = False
-    people = {}
-    for r in big: people.setdefault(r["t"], set()).add(r["who"])
     last = {}
     for t in {r["t"] for r in big}:
         try: last[t] = round(float(yf.Ticker(t).fast_info["lastPrice"]), 2)

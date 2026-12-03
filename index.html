@@ -220,8 +220,8 @@
       <div id="insBody"><p class="note">加载中…</p></div>
       <p class="note" style="line-height:1.9">内部人 = 高管、董事、持股 ≥10% 的大股东；买卖自家股票要在 2 个工作日内向美国证监会申报（Form 4），所以数据会晚 2 天左右<br>
         只看买入：内部人自掏腰包买自家股票（交易代码 P），说明他们看好公司；期权行权、股票奖励、赠与都不算，卖出（大多是交税、分散投资、计划减持）不列<br>
-        大额 = 金额 ≥ 100 万美元，或金额 ≥ 10 万美元且占他原有持股 ≥ 10%（或新建仓） ｜ 最近 90 天，每天凌晨更新一次 ｜ 数据来自 SEC 原始申报，点日期可打开原文<br>
-        占持股 = 这笔买入占他买入前持股的比例 ｜ <b>集体</b> = 90 天内 ≥ 2 位内部人大额买入 ｜ <b>间接</b> = 通过基金、信托、公司等持有 ｜ <b>计划</b> = 按事先定好的交易计划买入，主动性弱一些 ｜ 现价后的 % = 现价比他的成交价<br>
+        列出的买入 = 金额 ≥ 100 万美元；或金额 ≥ 10 万美元且占他原有持股 ≥ 10%（或新建仓）；或这家公司 90 天内 ≥ 3 位内部人买入（每笔 ≥ 1 万美元，金额小也列） ｜ 最近 90 天，每天凌晨更新一次 ｜ 数据来自 SEC 原始申报，点日期可打开原文<br>
+        占持股 = 这笔买入占他买入前持股的比例 ｜ <b>集体</b> = 90 天内 ≥ 2 位内部人买入（每笔 ≥ 1 万美元） ｜ <b>间接</b> = 通过基金、信托、公司等持有 ｜ <b>计划</b> = 按事先定好的交易计划买入，主动性弱一些 ｜ 现价后的 % = 现价比他的成交价<br>
         ★ = 你的持仓或关注 ｜ 范围：优质 + 龙头 + 成长 + 你的全部持仓/关注（持仓/关注不限市值）<br>
         免责声明：仅为个人观点，不构成投资建议</p>
     </div>
@@ -645,11 +645,11 @@ async function loadIns(){
   const tag = (t, c, tip) => `<span class="ecat" style="border-color:${c};color:${c}" title="${tip}">${t}</span>`;
   const head = "<tr><th>日期</th><th>代码</th><th>名称</th><th>内部人</th><th>职务</th><th>股数</th><th>成交价</th><th>金额</th><th>占持股</th><th>现价</th><th>类别</th><th>备注</th></tr>";
   const rs = d.buys;
-  $("insBody").innerHTML = `<div class="breadth">检查 ${d.n} 家 ｜ 最近 ${d.days} 天 ｜ 大额买入 ${rs.length} 笔 · ${new Set(rs.map(r => r.t)).size} 家公司</div>` + (!rs.length ? '<p class="note">最近没有符合条件的买入。</p>' :
+  $("insBody").innerHTML = `<div class="breadth">检查 ${d.n} 家 ｜ 最近 ${d.days} 天 ｜ 买入 ${rs.length} 笔 · ${new Set(rs.map(r => r.t)).size} 家公司</div>` + (!rs.length ? '<p class="note">最近没有符合条件的买入。</p>' :
     `<table class="sc etab"><colgroup>${INS_W.map(w => `<col style="width:${w}%">`).join("")}</colgroup><thead>${head}</thead><tbody>${rs.map(r => {
       const ch = r.last ? (r.last / r.price - 1) * 100 : null;
       return `<tr><td><a href="${r.url}" target="_blank" title="打开 SEC 原始申报" style="font-weight:400;color:#333;text-decoration:underline dotted">${r.date.slice(5)}</a></td>
-        <td><a onclick="openChart('${r.t}')">${r.t}</a>${mine.has(r.t) ? '<span style="color:#f7a600">★</span>' : ""}${r.cluster ? " " + tag("集体", "#26a69a", "90 天内 ≥ 2 位内部人大额买入") : ""}</td>
+        <td><a onclick="openChart('${r.t}')">${r.t}</a>${mine.has(r.t) ? '<span style="color:#f7a600">★</span>' : ""}${r.cluster ? " " + tag("集体", "#26a69a", "90 天内 ≥ 2 位内部人买入") : ""}</td>
         <td title="${r.name}">${r.name}</td><td title="${r.who}">${r.who}</td><td title="${r.pos}">${r.pos}</td>
         <td>${r.shares.toLocaleString()}</td><td>$${r.price.toFixed(2)}</td><td><b>${usdWan(r.value)}</b></td>
         <td>${r.new ? "新建仓" : r.pct == null ? "—" : r.pct > 1 ? ">100%" : (r.pct * 100).toFixed(r.pct < 0.01 ? 2 : 0) + "%"}</td>
