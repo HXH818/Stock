@@ -928,7 +928,18 @@ async function loadHold(){
    报价：后台按持仓里的 标的 + 到期日 抓期权链，存到 charts/opt/{标的}_{到期日}.json；价格 = 买卖中间价（没有报价时用最新成交价）
    每股价值：借方（C、P、BC、BP）= 持仓现值；贷方（BuP、BeC）= 平仓需要付出的价格
    盈亏/股：借方 = 现值 − 开仓价；贷方 = 开仓价 − 平仓成本；金额 = 盈亏/股 × 张数 × 100 */
-let opts = LS.get("opts", []);
+// 同一个期权（标的、策略、到期日、行权价都相同）不同日期买的合并成一笔：张数相加、价格按张数加权平均、开仓日取最早
+function mergeOpts(list){
+  const m = new Map();
+  for (const o of list) {
+    const k = [o.t, o.type, o.exp, o.k1, o.k2].join("|"), a = m.get(k);
+    if (!a) { m.set(k, {...o}); continue; }
+    a.price = (a.price * a.qty + o.price * o.qty) / (a.qty + o.qty); a.qty += o.qty;
+    if (o.date < a.date) a.date = o.date;
+  }
+  return [...m.values()];
+}
+let opts = mergeOpts(LS.get("opts", []));
 const OT = {
   C:   {n: "看涨期权",   bull: true,  debit: true,  legs: 1},
   P:   {n: "看跌期权",   bull: false, debit: true,  legs: 1},
@@ -1032,7 +1043,7 @@ function optTable(rows){
   }).join("")}</tbody></table>`;
 }
 async function loadOpts(){
-  opts.sort((a, b) => a.exp.localeCompare(b.exp) || a.t.localeCompare(b.t)); LS.set("opts", opts);   // 按到期日排序，同一天按标的
+  opts = mergeOpts(opts); opts.sort((a, b) => a.exp.localeCompare(b.exp) || a.t.localeCompare(b.t)); LS.set("opts", opts);   // 按到期日排序，同一天按标的
   const rows = await optRows();
   let pl = 0, todo = 0; rows.forEach(({a}) => { if (a) { pl += a.amt; if (a.act !== "持有") todo++; } });
   $("sumO").innerHTML = rows.length ? `${rows.length} 笔 · 盈亏 <b class="${pl >= 0 ? "bull" : "bear"}">${money(pl)}</b>` : "";
@@ -1050,7 +1061,7 @@ async function addOpt(){
   if (two && k1 > k2) [k1, k2] = [k2, k1];
   if (two && k1 === k2) { msg.textContent = "两个行权价不能相同"; return; }
   if (two && price >= k2 - k1) { msg.textContent = `每张成本要小于 ${(k2 - k1) * 100}（两个行权价之差 × 100）`; return; }
-  opts.push({id: Date.now(), t, type, exp, k1, k2: two ? k2 : null, qty, price, date}); LS.set("opts", opts);
+  opts = mergeOpts([...opts, {id: Date.now(), t, type, exp, k1, k2: two ? k2 : null, qty, price, date}]); LS.set("opts", opts);
   ["fOK1","fOK2","fOP"].forEach(id => $(id).value = ""); msg.textContent = `已添加 ${t} ${OT[type].n}`;
   loadHold();
   await syncHoldings();                                    // 先把期权仓位同步到加密 Secret，后台才知道要抓哪条期权链
@@ -1235,7 +1246,7 @@ function importHold(inp){
   f.text().then(s => { const j = JSON.parse(s);
     if (!Array.isArray(j.holdings)) throw 0;
     if (!confirm(`导入 ${j.holdings.length} 笔多仓、${(j.shorts || []).length} 笔空仓、${(j.opts || []).length} 笔期权、${(j.history || []).length} 笔历史交易，会覆盖本机现有记录，继续？`)) return;
-    opts = j.opts || []; LS.set("opts", opts);
+    opts = mergeOpts(j.opts || []); LS.set("opts", opts);
     setBook("S", mergeHolds(j.shorts || [])); holds = mergeHolds(j.holdings); hist = j.history || []; LS.set("holdings", holds); LS.set("history", hist); if (j.notes) LS.set("notes", j.notes); loadHold();
   }).catch(() => alert("文件格式不对")); inp.value = "";
 }
