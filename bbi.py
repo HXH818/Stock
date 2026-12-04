@@ -248,7 +248,9 @@ if __name__ == "__main__":
                 with open(f"charts/{tk}.json", encoding="utf-8") as f: name = json.load(f).get("name", tk)
             except Exception: pass
             h = ohlc(tk, "1y", "1d", tk)
-            if len(h) < 30: continue
+            if h.empty: continue
+            if len(h) < 30:                           # 新上市不到 30 天（如 ANT）：先保存 K 线（网页能显示价格和图），BBI 等指标等数据够了再算
+                save_chart(tk, {"t": tk, "name": name, **pack(h)}); continue
             h4, r4 = h4_status(tk, now)
             save_chart(tk, {"t": tk, "name": name, "frames": {"日线": pack(h), "4H": pack(h4, intraday=True)}} if r4
                        else {"t": tk, "name": name, **pack(h)})
