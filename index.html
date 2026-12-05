@@ -156,7 +156,8 @@
   .dlg input{width:120px;border:1px solid #d1d5db;border-radius:4px;padding:5px 8px;font-size:14px} .dlg .hmsg{min-height:16px}
   .dlgbtn{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
   #holdMsg:empty{display:none} #setBox+.hsec{margin-top:0}   /* 做多栏目紧跟在汇总下面 */
-  .hsec h3{font-size:15px;margin:0} .hsec small{font-size:12px;color:#666;font-weight:400} .hsec .btn{margin-left:auto}
+  .hsec h3{font-size:15px;margin:0} .hadd{cursor:pointer;user-select:none} .hadd:hover{color:#2962ff}
+  .hadd i{font-style:normal;display:inline-block;margin-left:6px;width:18px;height:18px;line-height:18px;text-align:center;border-radius:4px;background:#2962ff;color:#fff;font-size:13px;vertical-align:1px} .hsec small{font-size:12px;color:#666;font-weight:400} .hsec .btn{margin-left:auto}
   .hwrap{flex-shrink:0;border:1px solid #eef0f3;border-radius:6px;margin:0 4px} .hwrap:empty{display:none}   /* 高度跟着行数走；没有仓位时整块不显示 */
   table.sc.hold tr{height:34px}
   table.sc.hold .h4{font-size:13px;line-height:1.3;white-space:nowrap} table.sc.hold .h4 small{font-size:12px}
@@ -278,7 +279,7 @@
         <button class="btn" onclick="saveTok()">保存</button>
         <span id="tokMsg" class="hmsg"></span>
       </div>
-      <div class="hsec"><h3>做多 <small id="sumL"></small></h3><button class="btn" onclick="openAdd('L')">＋ 开多仓</button></div>
+      <div class="hsec"><h3><span class="hadd" onclick="openAdd('L')" title="点击开多仓">做多<i>＋</i></span> <small id="sumL"></small></h3></div>
       <div class="hbox" id="addBoxL">
         <label>代码 <input id="fTL" placeholder="如 NVDA" style="width:90px"></label>
         <label>开仓日期 <input id="fDL" type="date"></label>
@@ -288,7 +289,7 @@
         <span id="addMsgL" class="hmsg"></span>
       </div>
       <div class="hwrap" id="listL"></div>
-      <div class="hsec" style="margin-top:40px"><h3>期权 <small id="sumO"></small></h3><button class="btn" onclick="openAdd('O')">＋ 开期权</button></div>
+      <div class="hsec" style="margin-top:40px"><h3><span class="hadd" onclick="openAdd('O')" title="点击开期权">期权<i>＋</i></span> <small id="sumO"></small></h3></div>
       <div class="hbox" id="addBoxO">
         <label>标的 <input id="fOT" placeholder="如 SPY" style="width:70px"></label>
         <label>类型 <select id="fOY" onchange="optForm()">
@@ -307,7 +308,7 @@
         <span id="addMsgO" class="hmsg"></span>
       </div>
       <div class="hwrap" id="listO"></div>
-      <div class="hsec" style="margin-top:60px"><h3>做空 <small id="sumS"></small></h3><button class="btn" onclick="openAdd('S')">＋ 开空仓</button></div>
+      <div class="hsec" style="margin-top:60px"><h3><span class="hadd" onclick="openAdd('S')" title="点击开空仓">做空<i>＋</i></span> <small id="sumS"></small></h3></div>
       <div class="hbox" id="addBoxS">
         <label>代码 <input id="fTS" placeholder="如 NVDA" style="width:90px"></label>
         <label>开仓日期 <input id="fDS" type="date"></label>
