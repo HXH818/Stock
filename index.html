@@ -318,7 +318,7 @@
         <span id="addMsgS" class="hmsg"></span>
       </div>
       <div class="hwrap" id="listS"></div>
-      <h3 class="hsub" style="margin-top:100px">历史交易</h3>
+      <h3 class="hsub" style="margin-top:100px">交易历史</h3>
       <div id="histList"></div>
       <p class="note" style="line-height:1.9">做多出场：价格跌 5% 止损 ｜ 涨 10% 止盈 ｜ 平均K线红 + 跌破BBI + MACD死叉 同时成立 = 信号清仓（均按日线收盘判断）<br>
         做空出场：价格涨 5% 止损 ｜ 跌 10% 止盈 ｜ 平均K线绿 + 站上BBI + MACD金叉 同时成立 = 信号平仓；借券利息和分红未计入<br>
@@ -352,7 +352,7 @@
       <h2 class="hh" style="margin:0 4px 2px"><small id="earnUpd" style="margin-left:0;color:#111"></small></h2>
       <div id="earnBody"><p class="note">加载中…</p></div>
       <p class="note" style="line-height:1.9">范围：只列好公司——优质 = 智能选股的基本面合格名单 ｜ 龙头 = 24 家美国大型公司 + 台积电、阿斯麦 ｜ 成长 = 不在标普 500 里、市值 > 100 亿的美国公司，且营收在增长（季度同比 > 5%，财年同比 > 0%） ｜ 持仓/关注 = 你的持仓和关注里的标普 500 成分股 ｜ ★ = 你持有或关注<br>
-        未来 30 天，每天凌晨更新一次 ｜ 日期后标"待定"表示公司还没正式确认，只是预估 ｜ EPS、营收为分析师一致预期<br>
+        未来 30 天，每天凌晨更新一次 ｜ 日期后标"待定"表示公司还没正式确认，只是预估 ｜ EPS、营收为分析师一致预期 ｜ BBI = 日线收盘价在 BBI 上方▲/下方▼多少 ｜ 距52周高点 = 现价比过去一年最高价低多少（橙色 = 低 10–25%，红色 = 低 25% 以上）<br>
         免责声明：仅为个人观点，不构成投资建议</p>
     </div>
     <div class="view" id="v-videos"><div id="videoList"></div></div>
@@ -626,15 +626,17 @@ async function loadEarn(){
   const st = Object.fromEntries(((sc || {}).rows || []).map(r => [r.ticker, r]));
   const mine = new Set([...holds, ...shorts, ...opts].map(h => h.t).concat(watch));
   const byDay = {}; d.rows.forEach(r => (byDay[r.date] = byDay[r.date] || []).push(r));
-  const head = "<tr><th>时间</th><th>代码</th><th>名称</th><th>板块</th><th>市值</th><th>类别</th><th>EPS 预期</th><th>营收预期</th><th>BBI</th></tr>";
+  const head = "<tr><th>时间</th><th>代码</th><th>名称</th><th>板块</th><th>市值</th><th>类别</th><th>EPS 预期</th><th>营收预期</th><th>BBI</th><th>距52周高点</th></tr>";
   $("earnBody").innerHTML = `<div class="breadth">检查 ${d.n} 家 ｜ 未来 30 天有财报 ${d.rows.length} 家</div>` + (Object.keys(byDay).length ? Object.entries(byDay).map(([day, rs]) => {
     const dt = new Date(day + "T12:00:00"), ten = rs.some(r => r.tentative);
     return `<div class="edate">${day.slice(5)} 周${WEEK[dt.getDay()]}<small>${rs.length} 家${ten ? " · 部分待定" : ""}</small></div>
-      <table class="sc etab"><colgroup><col style="width:6.9%"><col style="width:11.6%"><col style="width:17.8%"><col style="width:9.4%"><col style="width:9.8%"><col style="width:14.3%"><col style="width:9.4%"><col style="width:10.0%"><col style="width:10.8%"></colgroup><thead>${head}</thead><tbody>${rs.map(r => { const s = st[r.t];
+      <table class="sc etab"><colgroup><col style="width:6%"><col style="width:10%"><col style="width:16%"><col style="width:8.5%"><col style="width:8.5%"><col style="width:13%"><col style="width:8%"><col style="width:9%"><col style="width:10%"><col style="width:11%"></colgroup><thead>${head}</thead><tbody>${rs.map(r => { const s = st[r.t];
         return `<tr><td>${r.when || "—"}</td><td><a onclick="openChart('${r.t}')">${r.t}</a>${mine.has(r.t) ? '<span style="color:#f7a600">★</span>' : ""}${r.tentative ? ' <span class="ecat">待定</span>' : ""}</td>
           <td>${r.name}</td><td>${SEC[r.sector] || r.sector}</td><td>${mc(r.mcap)}</td><td>${r.cats.map(c => `<span class="ecat">${catLabel(c, r.t)}</span>`).join("")}</td>
           <td>${r.eps == null ? "—" : "$" + r.eps.toFixed(2)}</td><td>${yi(r.rev)}</td>
-          <td>${s ? `<span class="${s.bull ? "bull" : "bear"}">${s.bull ? "▲" : "▼"} ${s.pct > 0 ? "+" : ""}${s.pct}%</span>` : "—"}</td></tr>`; }).join("")}</tbody></table>`;
+          <td>${r.bbi_pct != null ? `<span class="${r.bull ? "bull" : "bear"}">${r.bull ? "▲" : "▼"} ${r.bbi_pct > 0 ? "+" : ""}${r.bbi_pct}%</span>`
+              : s ? `<span class="${s.bull ? "bull" : "bear"}">${s.bull ? "▲" : "▼"} ${s.pct > 0 ? "+" : ""}${s.pct}%</span>` : "—"}</td>
+          <td>${r.hi52_pct == null ? "—" : r.hi52_pct >= -0.05 ? '<span class="bull">新高</span>' : `<span style="color:${r.hi52_pct > -10 ? "#333" : r.hi52_pct > -25 ? "#f7a600" : "#ef5350"}">${r.hi52_pct}%</span>`}</td></tr>`; }).join("")}</tbody></table>`;
   }).join("") : '<p class="note">未来 30 天没有符合条件的公司发财报。</p>');
 }
 
@@ -1257,7 +1259,7 @@ function doSellHold(s, i, n, sell, act){
   setBook(s, list); LS.set("history", hist); loadHold();
 }
 function delHold(s, i){ const list = book(s); if (confirm(`删除 ${list[i].t} 这条持仓记录？（录错时用；正常平仓请用"${s === "S" ? "平仓" : "清仓"}"）`)) { list.splice(i, 1); setBook(s, list); loadHold(); } }
-function delHist(i){ if (confirm(`删除这条历史交易（${hist[i].t}）？`)) { hist.splice(i, 1); LS.set("history", hist); renderHist(); } }
+function delHist(i){ if (confirm(`删除这条交易记录（${hist[i].t}）？`)) { hist.splice(i, 1); LS.set("history", hist); renderHist(); } }
 function saveTok(){ LS.set("gh_token", $("tokIn").value.trim()); LS.set("holdSynced", ""); $("tokIn").value = ""; $("tokMsg").textContent = "已保存在本机浏览器"; syncTried = false; loadHold(); }
 function exportHold(){
   const blob = new Blob([JSON.stringify({holdings: holds, shorts, opts, history: hist, notes: LS.get("notes", {}), exported: todayNY()}, null, 1)], {type: "application/json"});
@@ -1267,7 +1269,7 @@ function importHold(inp){
   const f = inp.files[0]; if (!f) return;
   f.text().then(s => { const j = JSON.parse(s);
     if (!Array.isArray(j.holdings)) throw 0;
-    if (!confirm(`导入 ${j.holdings.length} 笔多仓、${(j.shorts || []).length} 笔空仓、${(j.opts || []).length} 笔期权、${(j.history || []).length} 笔历史交易，会覆盖本机现有记录，继续？`)) return;
+    if (!confirm(`导入 ${j.holdings.length} 笔多仓、${(j.shorts || []).length} 笔空仓、${(j.opts || []).length} 笔期权、${(j.history || []).length} 笔交易历史，会覆盖本机现有记录，继续？`)) return;
     opts = mergeOpts(j.opts || []); LS.set("opts", opts);
     setBook("S", mergeHolds(j.shorts || [])); holds = mergeHolds(j.holdings); hist = j.history || []; LS.set("holdings", holds); LS.set("history", hist); if (j.notes) LS.set("notes", j.notes); loadHold();
   }).catch(() => alert("文件格式不对")); inp.value = "";
