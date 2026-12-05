@@ -16,7 +16,7 @@ TZ = "America/New_York"
 BIG = ["AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "TSLA", "AVGO", "NFLX", "ORCL", "JPM", "V", "MA",
        "LLY", "UNH", "XOM", "WMT", "COST", "HD", "BAC", "AMD", "CRM", "ADBE", "PLTR"]
 FOREIGN = {"TSM": ("台积电", "Information Technology"), "ASML": ("阿斯麦", "Information Technology")}   # 例外：两家非美国龙头
-VER = 4
+VER = 5
 MIN_CAP = 1e10                                               # 成长：市值门槛 100 亿美元
 GICS = {"Technology": "Information Technology", "Healthcare": "Health Care", "Consumer Cyclical": "Consumer Discretionary",
         "Consumer Defensive": "Consumer Staples", "Financial Services": "Financials", "Basic Materials": "Materials"}
@@ -118,8 +118,19 @@ def one(t, today):
         mcap = num(tk.fast_info["marketCap"])                # 市值（美元）
     except Exception:
         mcap = None
+    px = {}
+    try:                                                     # 一年日线：日线 BBI 状态 + 距 52 周高点
+        h = tk.history(period="1y", interval="1d")[["High", "Close"]].dropna()
+        c = h["Close"]
+        bbi = (c.rolling(3).mean() + c.rolling(6).mean() + c.rolling(12).mean() + c.rolling(24).mean()) / 4
+        last, b, hi = float(c.iloc[-1]), float(bbi.iloc[-1]), float(h["High"].max())
+        if b == b:                                           # 不是 NaN（上市不到 24 天就没有 BBI）
+            px.update({"bull": last > b, "bbi_pct": round((last / b - 1) * 100, 2)})
+        px.update({"last": round(last, 2), "hi52_pct": round((last / hi - 1) * 100, 1)})
+    except Exception:
+        pass
     return {"t": t, "date": d, "when": when, "tentative": len(ds) > 1,          # 给出两个日期 = 还没正式确认
-            "eps": num(cal.get("Earnings Average")), "rev": num(cal.get("Revenue Average")), "mcap": mcap}
+            "eps": num(cal.get("Earnings Average")), "rev": num(cal.get("Revenue Average")), "mcap": mcap, **px}
 
 def main():
     now = pd.Timestamp.now(tz=TZ)
