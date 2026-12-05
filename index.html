@@ -164,8 +164,8 @@
   .dir.L{background:#089981} .dir.S{background:#f23645} .dir.O{background:#8e44ad}
   .hbox select{border:1px solid #d1d5db;border-radius:4px;padding:3px 4px;font-size:13px}
   table.sc.optt td,table.sc.optt th{padding-left:6px;padding-right:6px}
-  table.sc.hold td,table.sc.hold th{text-align:center} table.sc.histt td:first-child{text-align:left}
-  .stb{position:relative;width:140px;height:6px;background:linear-gradient(90deg,#fde2e4 0,#fde2e4 33.3%,#d9f2ec 33.3%,#d9f2ec 100%);border-radius:3px;margin:0 auto}
+  table.sc.hold td,table.sc.hold th{text-align:center} table.sc.book{table-layout:fixed;width:100%} table.sc.histt td:first-child{text-align:left}
+  .stb{position:relative;width:100%;max-width:140px;height:6px;background:linear-gradient(90deg,#fde2e4 0,#fde2e4 33.3%,#d9f2ec 33.3%,#d9f2ec 100%);border-radius:3px;margin:0 auto}
   .stb .z{position:absolute;left:33.3%;top:-3px;bottom:-3px;width:1px;background:#999}
   .stb .dot{position:absolute;top:50%;width:11px;height:11px;margin:-5.5px 0 0 -5.5px;border-radius:50%;border:2px solid #fff}
   .act{font-weight:700} .mini{border:0;background:none;color:#2962ff;cursor:pointer;font-size:12px;padding:0 4px}
@@ -863,8 +863,10 @@ const usd1 = v => "$" + v.toFixed(1);   // 股票成本、现价：$286.0
 const usd0 = v => "$" + Math.round(v).toLocaleString("en-US");  // 期权每张金额：$140、$1,000
 function bookTable(s, rows){   // 一个模块（做多 / 做空）的表格
   const L = s === "L", head = `<thead><tr><th>代码</th><th>成本</th><th>股数</th><th>现价</th><th>涨跌%</th><th>盈亏</th><th>盈亏金额</th><th>日线</th><th>4H</th><th>止损 ← → 止盈</th><th>MACD</th><th>操作提示</th><th></th></tr></thead>`;
-  if (!rows.length) return `<table class="sc hold">${head}</table>`;   // 没有仓位：只留标题行，不留空行
-  return `<table class="sc hold">${head}<tbody>
+  // 做多、做空用同一套固定列宽，有没有仓位、内容长短都不影响，两张表的列上下对齐
+  const cols = `<colgroup>${[6, 6, 6, 6, 7, 7, 7, 9, 10, 14, 7, 8, 7].map(w => `<col style="width:${w}%">`).join("")}</colgroup>`;
+  if (!rows.length) return `<table class="sc hold book">${cols}${head}</table>`;   // 没有仓位：只留标题行，不留空行
+  return `<table class="sc hold book">${cols}${head}<tbody>
     ${rows.map((r, n) => ({...r, i: n})).sort((x, y) => (y.a ? y.a.pnl : -1e9) - (x.a ? x.a.pnl : -1e9))   // 按盈亏% 从高到低，没有数据的排最后；i 保留原始位置给按钮用
       .map(({h, a, i}) => !a ? `<tr><td><b>${h.t}</b></td><td>${usd1(h.price)}</td><td>${h.shares}</td><td colspan="9" class="note" style="margin:0">数据生成中…（新加入的股票，约 1–2 分钟后刷新）</td><td><button class="mini" onclick="delHold('${s}', ${i})">删除</button></td></tr>` : `
       <tr><td><a onclick="openHoldChart('${s}', ${i})">${h.t}</a></td><td title="${lotTip(h)}">${usd1(h.price)}${h.lots && h.lots.length > 1 ? `<sup style="color:#888">均</sup>` : ""}</td><td title="${lotTip(h)}">${h.shares}${h.lots && h.lots.length > 1 ? `<span style="color:#888;font-size:11px">（${h.lots.length}笔）</span>` : ""}</td>
