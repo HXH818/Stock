@@ -164,7 +164,7 @@
   .dir.L{background:#089981} .dir.S{background:#f23645} .dir.O{background:#8e44ad}
   .hbox select{border:1px solid #d1d5db;border-radius:4px;padding:3px 4px;font-size:13px}
   table.sc.optt td,table.sc.optt th{padding-left:6px;padding-right:6px}
-  table.sc.hold td,table.sc.hold th{text-align:center} table.sc.hold td{padding-top:10px;padding-bottom:10px} table.sc.hold th{padding-top:10px;padding-bottom:10px} table.sc.book{table-layout:fixed;width:100%} table.sc.histt td:first-child{text-align:left}
+  table.sc.hold td,table.sc.hold th{text-align:center} table.sc.hold td{padding-top:8px;padding-bottom:8px} table.sc.hold th{padding-top:8px;padding-bottom:8px} table.sc.book{table-layout:fixed;width:100%} table.sc.histt td:first-child{text-align:left}
   .stb{position:relative;width:100%;max-width:140px;height:6px;background:linear-gradient(90deg,#fde2e4 0,#fde2e4 33.3%,#d9f2ec 33.3%,#d9f2ec 100%);border-radius:3px;margin:0 auto}
   .stb .z{position:absolute;left:33.3%;top:-3px;bottom:-3px;width:1px;background:#999}
   .stb .dot{position:absolute;top:50%;width:11px;height:11px;margin:-5.5px 0 0 -5.5px;border-radius:50%;border:2px solid #fff}
@@ -288,7 +288,7 @@
         <span id="addMsgL" class="hmsg"></span>
       </div>
       <div class="hwrap" id="listL"></div>
-      <div class="hsec"><h3>期权 <small id="sumO"></small></h3><button class="btn" onclick="openAdd('O')">＋ 开期权</button></div>
+      <div class="hsec" style="margin-top:40px"><h3>期权 <small id="sumO"></small></h3><button class="btn" onclick="openAdd('O')">＋ 开期权</button></div>
       <div class="hbox" id="addBoxO">
         <label>标的 <input id="fOT" placeholder="如 SPY" style="width:70px"></label>
         <label>类型 <select id="fOY" onchange="optForm()">
@@ -307,7 +307,7 @@
         <span id="addMsgO" class="hmsg"></span>
       </div>
       <div class="hwrap" id="listO"></div>
-      <div class="hsec"><h3>做空 <small id="sumS"></small></h3><button class="btn" onclick="openAdd('S')">＋ 开空仓</button></div>
+      <div class="hsec" style="margin-top:60px"><h3>做空 <small id="sumS"></small></h3><button class="btn" onclick="openAdd('S')">＋ 开空仓</button></div>
       <div class="hbox" id="addBoxS">
         <label>代码 <input id="fTS" placeholder="如 NVDA" style="width:90px"></label>
         <label>开仓日期 <input id="fDS" type="date"></label>
@@ -317,7 +317,7 @@
         <span id="addMsgS" class="hmsg"></span>
       </div>
       <div class="hwrap" id="listS"></div>
-      <h3 class="hsub">历史交易</h3>
+      <h3 class="hsub" style="margin-top:100px">历史交易</h3>
       <div id="histList"></div>
       <p class="note" style="line-height:1.9">做多出场：价格跌 5% 止损 ｜ 涨 10% 止盈 ｜ 平均K线红 + 跌破BBI + MACD死叉 同时成立 = 信号清仓（均按日线收盘判断）<br>
         做空出场：价格涨 5% 止损 ｜ 跌 10% 止盈 ｜ 平均K线绿 + 站上BBI + MACD金叉 同时成立 = 信号平仓；借券利息和分红未计入<br>
