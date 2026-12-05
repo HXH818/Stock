@@ -148,6 +148,7 @@
   .hsub{font-size:14px;margin:30px 4px 10px}
   .hsec{display:flex;align-items:center;gap:10px;margin:30px 4px 10px}   /* 做多 / 期权 / 做空 之间留宽一点 */
   .edate{font-size:14px;font-weight:700;margin:14px 4px 4px;padding-bottom:4px;border-bottom:2px solid #e5e7eb} .edate small{font-weight:400;color:#888;margin-left:6px}
+  table.sc.etab.earnt td,table.sc.etab.earnt th{text-align:center}
   table.sc.etab{table-layout:fixed;width:100%} table.sc.etab td,table.sc.etab th{text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .ecat{display:inline-block;font-size:11px;border:1px solid #ccc;color:#666;border-radius:3px;padding:0 4px;margin-right:3px}
   .dlgbg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.25);z-index:50;align-items:center;justify-content:center} .dlgbg.on{display:flex}
@@ -630,7 +631,7 @@ async function loadEarn(){
   $("earnBody").innerHTML = `<div class="breadth">检查 ${d.n} 家 ｜ 未来 30 天有财报 ${d.rows.length} 家</div>` + (Object.keys(byDay).length ? Object.entries(byDay).map(([day, rs]) => {
     const dt = new Date(day + "T12:00:00"), ten = rs.some(r => r.tentative);
     return `<div class="edate">${day.slice(5)} 周${WEEK[dt.getDay()]}<small>${rs.length} 家${ten ? " · 部分待定" : ""}</small></div>
-      <table class="sc etab"><colgroup><col style="width:6%"><col style="width:10%"><col style="width:16%"><col style="width:8.5%"><col style="width:8.5%"><col style="width:13%"><col style="width:8%"><col style="width:9%"><col style="width:10%"><col style="width:11%"></colgroup><thead>${head}</thead><tbody>${rs.map(r => { const s = st[r.t];
+      <table class="sc etab earnt"><colgroup><col style="width:5.7%"><col style="width:9.7%"><col style="width:18.3%"><col style="width:8.0%"><col style="width:8.6%"><col style="width:13.7%"><col style="width:8.2%"><col style="width:8.7%"><col style="width:9.7%"><col style="width:9.4%"></colgroup><thead>${head}</thead><tbody>${rs.map(r => { const s = st[r.t];
         return `<tr><td>${r.when || "—"}</td><td><a onclick="openChart('${r.t}')">${r.t}</a>${mine.has(r.t) ? '<span style="color:#f7a600">★</span>' : ""}${r.tentative ? ' <span class="ecat">待定</span>' : ""}</td>
           <td>${r.name}</td><td>${SEC[r.sector] || r.sector}</td><td>${mc(r.mcap)}</td><td>${r.cats.map(c => `<span class="ecat">${catLabel(c, r.t)}</span>`).join("")}</td>
           <td>${r.eps == null ? "—" : "$" + r.eps.toFixed(2)}</td><td>${yi(r.rev)}</td>
