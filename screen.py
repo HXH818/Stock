@@ -193,7 +193,7 @@ def main():
         except FileNotFoundError: pass
     for r in rows:
         t = r["ticker"]
-        k = pd.DataFrame({"o": px["Open"][t], "h": px["High"][t], "l": px["Low"][t], "c": close[t]}).dropna().tail(220)
+        k = pd.DataFrame({"o": px["Open"][t], "h": px["High"][t], "l": px["Low"][t], "c": close[t]}).dropna().tail(252)
         save(f"charts/{t}.json", {"t": t, "name": r["name"], "d": [x.strftime("%Y-%m-%d") for x in k.index],
                                   **{c: [round(float(v), 2) for v in k[c]] for c in "ohlc"}})
 
