@@ -224,8 +224,8 @@
       <div id="divBody"><p class="note">加载中…</p></div>
       <p class="note" style="line-height:1.9">范围：ES/NQ、行业板块、热点赛道、你的持仓和关注、智能选股；日线和 4H 都查（智能选股只有日线）｜ 列出最近 10 根日线 / 12 根 4H 内确认的背离 ｜ 每 30 分钟更新<br>
         <b>底背离</b> = 相邻两段 MACD 红柱里，后一段价格创了新低，但 DIF 没创新低（跌势减弱）｜ <b>顶背离</b> = 相邻两段绿柱里，后一段价格创了新高，但 DIF 没创新高（涨势减弱）<br>
-        确认 = 后一段走完、出现金叉 / 死叉的那根 K 线 ｜ <b>待确认</b> = 确认那根 K 线还没收完（日线盘中、正在走的 4H），收盘后可能消失 ｜ 点代码打开 K 线图，图上同样有标记<br>
-        持仓和关注里出现新的（已确认、2 根 K 线内）背离时，会发 Telegram 提醒；⚠ = 背离方向和你的仓位相反（如做多遇到顶背离）<br>
+        日期：已确认的是确认日（后一段走完、出现金叉 / 死叉那根 K 线），形成中的是这一段的最低（高）点那天 ｜ <b>形成中</b> = 价格已创新低（高）、DIF 没有、MACD 柱开始缩短，但这一段还没走完，继续下跌（上涨）可能消失 ｜ <b>待确认</b> = 确认那根 K 线还没收完（日线盘中、正在走的 4H）｜ 日线 = 收盘价在 BBI 上方▲ / 下方▼ 多少 ｜ 点代码打开 K 线图，图上同样有标记<br>
+        持仓和关注里出现新的（已确认、2 根 K 线内）背离时，会发 Telegram 提醒（形成中、待确认的不发）；⚠ = 背离方向和你的仓位相反（如做多遇到顶背离）<br>
         背离只是动能减弱的提示，不是买卖信号；强势行情里可能连续出现背离，建议配合 D 规则使用 ｜ 免责声明：仅为个人观点，不构成投资建议</p>
     </div>
     <div class="view" id="v-ins">
@@ -658,8 +658,8 @@ async function loadDiv(){
   $("divUpd").textContent = d.updated;
   const mine = new Set([...holds, ...shorts, ...opts].map(h => h.t).concat(watch));
   const dirOf = t => { const L = holds.some(h => h.t === t) || opts.some(o => o.t === t && OT[o.type].bull), S = shorts.some(h => h.t === t) || opts.some(o => o.t === t && !OT[o.type].bull); return {L, S}; };
-  const head = "<tr><th>确认</th><th>代码</th><th>名称</th><th>周期</th><th>前一个点</th><th>后一个点</th><th>现价</th><th>类别</th><th>状态</th></tr>";
-  const W = [11, 9, 14, 6, 15, 15, 8, 9, 13];
+  const head = "<tr><th>日期</th><th>代码</th><th>名称</th><th>周期</th><th>现价</th><th>日线</th><th>类别</th><th>状态</th></tr>";
+  const W = [12, 11, 19, 8, 10, 13, 12, 15];
   const table = (rs, bottom) => !rs.length ? '<p class="note" style="margin:6px 4px">最近没有。</p>' :
     `<table class="sc etab earnt"><colgroup>${W.map(w => `<col style="width:${w}%">`).join("")}</colgroup><thead>${head}</thead><tbody>${rs.map(r => {
       const dr = dirOf(r.t), warn = (bottom && dr.S) || (!bottom && dr.L);
@@ -667,8 +667,10 @@ async function loadDiv(){
       return `<tr><td>${r.tf === "日线" ? r.date.slice(5) : r.date.slice(5)}</td>
         <td><a onclick="openChart('${r.t}')">${r.t}</a>${mine.has(r.t) ? '<span style="color:#f7a600">★</span>' : ""}${warn ? ' <span title="背离方向和你的仓位相反" style="color:#f7a600">⚠</span>' : ""}</td>
         <td title="${r.name}">${r.name}</td><td>${r.tf}</td>
-        <td>${r.p1[0].slice(5)}　$${r.p1[1]}</td><td>${r.p2[0].slice(5)}　<b>$${r.p2[1]}</b></td><td>$${r.last}</td>
-        <td><span class="ecat">${cat}</span></td><td>${r.confirmed ? (r.ago === 0 ? '<span class="bull">今天确认</span>' : r.ago + " 根前") : '<span style="color:#f7a600">待确认</span>'}</td></tr>`; }).join("")}</tbody></table>`;
+        <td>$${r.last}</td><td>${r.bbi ? `<span class="${r.bbi.bull ? "bull" : "bear"}">${r.bbi.bull ? "▲" : "▼"} ${r.bbi.pct > 0 ? "+" : ""}${r.bbi.pct}%</span>` : "—"}</td>
+        <td><span class="ecat">${cat}</span></td>
+        <td>${r.forming ? '<span style="color:#888" title="价格已创新低（高）、DIF 没有、MACD 柱开始缩短，但这一段还没走完；继续下跌（上涨）可能消失">形成中</span>'
+          : r.confirmed ? (r.ago === 0 ? '<span class="bull">今天确认</span>' : r.ago + " 根前确认") : '<span style="color:#f7a600">待确认</span>'}</td></tr>`; }).join("")}</tbody></table>`;
   const B = d.rows.filter(r => r.bottom), T = d.rows.filter(r => !r.bottom);
   $("divBody").innerHTML = `<div class="breadth">底背离 ${B.length} 个 ｜ 顶背离 ${T.length} 个</div>
     <div class="edate" style="color:#26a69a">↑ 底背离<small>价格新低、MACD 没新低</small></div>${table(B, true)}
