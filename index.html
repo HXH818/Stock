@@ -1203,9 +1203,9 @@ function doSellOpt(i, n, sell){
   const o = opts[i], T = OT[o.type];
   hist.push({side: "O", t: optName(o), date: o.date, price: o.price, sell, shares: n * 100, credit: !T.debit, sdate: todayNY(), why: n < o.qty ? "手动平仓（部分）" : "手动平仓"});
   if (n < o.qty) opts[i] = {...o, qty: o.qty - n}; else opts.splice(i, 1);
-  LS.set("opts", opts); LS.set("history", hist); loadHold();
+  LS.set("opts", opts); LS.set("history", hist); loadHold(); ghUntrack(o.t).catch(() => {});
 }
-function delOpt(i){ if (confirm(`删除 ${optName(opts[i])} 这条记录？（录错时用；正常平仓请用"平仓"）`)) { opts.splice(i, 1); LS.set("opts", opts); loadHold(); } }
+function delOpt(i){ if (confirm(`删除 ${optName(opts[i])} 这条记录？（录错时用；正常平仓请用"平仓"）`)) { const t = opts[i].t; opts.splice(i, 1); LS.set("opts", opts); loadHold(); ghUntrack(t).catch(() => {}); } }
 
 /* ===== 今日复盘：大盘 → 我的持仓 → 今日信号 → 今日清仓 → 笔记 ===== */
 const tagBtn = (t, cls, tip) => `<button class="tag ${cls}" title="${tip || ""}" onclick="openChart('${t}')">${t}</button>`;
@@ -1328,6 +1328,24 @@ async function ghTrack1(t, onlyIfNew){   // t 可以是一个代码，也可以�
   if (!w.ok) throw new Error("触发计算 " + w.status);
   return "ok";
 }
+/* 删掉关注 / 持仓 / 期权后，这个代码在本机哪里都不用了 → 从 tracked.txt 去掉，后台就不再下载它
+   （另一台设备上如果还在用，那台设备打开网页时会自动加回去） */
+const usedTickers = () => new Set([...holds, ...shorts, ...opts].map(h => h.t).concat(watch));
+function ghUntrack(t){
+  if (usedTickers().has(t)) return Promise.resolve("inUse");
+  const run = () => ghUntrack1(t).catch(e => /409/.test(e.message) ? ghUntrack1(t) : Promise.reject(e));
+  const p = ghQueue.then(run, run); ghQueue = p.catch(() => {}); return p;
+}
+async function ghUntrack1(t){
+  const tok = LS.get("gh_token", ""); if (!tok) return "noToken";
+  const H = {Authorization: `Bearer ${tok}`, Accept: "application/vnd.github+json"}, url = `https://api.github.com/repos/${GH_REPO}/contents/tracked.txt`;
+  const g = await fetch(url, {headers: H, cache: "no-store"}); if (!g.ok) throw new Error("读取 " + g.status);
+  const j = await g.json(), lines = atob(j.content.replace(/\n/g, "")).split(/\s+/).map(x => x.trim().toUpperCase()).filter(Boolean);
+  if (!lines.includes(t)) return "ok";
+  const p = await fetch(url, {method: "PUT", headers: H, body: JSON.stringify({message: `untrack ${t}`, content: btoa(lines.filter(x => x !== t).join("\n") + "\n"), sha: j.sha})});
+  if (!p.ok) throw new Error("写入 " + p.status);
+  return "ok";
+}
 /* 平仓对话框：数量和价格放在一起填，确认后执行 cb(数量, 价格) */
 let closeCb = null;
 function closeDlgShow(title, qLabel, qDef, qMax, pLabel, pDef, hint, cb, intQty){
@@ -1358,9 +1376,9 @@ function doSellHold(s, i, n, sell, act){
   if (all) list.splice(i, 1);
   else { const k = (h.shares - n) / h.shares;
     list[i] = {...h, shares: +(h.shares - n).toFixed(6), lots: (h.lots || [{date: h.date, price: h.price, shares: h.shares}]).map(l => ({...l, shares: +(l.shares * k).toFixed(6)}))}; }
-  setBook(s, list); LS.set("history", hist); loadHold();
+  setBook(s, list); LS.set("history", hist); loadHold(); if (all) ghUntrack(h.t).catch(() => {});
 }
-function delHold(s, i){ const list = book(s); if (confirm(`删除 ${list[i].t} 这条持仓记录？（录错时用；正常平仓请用"${s === "S" ? "平仓" : "清仓"}"）`)) { list.splice(i, 1); setBook(s, list); loadHold(); } }
+function delHold(s, i){ const list = book(s); if (confirm(`删除 ${list[i].t} 这条持仓记录？（录错时用；正常平仓请用"${s === "S" ? "平仓" : "清仓"}"）`)) { const t = list[i].t; list.splice(i, 1); setBook(s, list); loadHold(); ghUntrack(t).catch(() => {}); } }
 function delHist(i){ if (confirm(`删除这条交易记录（${hist[i].t}）？`)) { hist.splice(i, 1); LS.set("history", hist); renderHist(); } }
 function saveTok(){ LS.set("gh_token", $("tokIn").value.trim()); LS.set("holdSynced", ""); $("tokIn").value = ""; $("tokMsg").textContent = "已保存在本机浏览器"; syncTried = false; loadHold(); }
 function exportHold(){
@@ -1431,8 +1449,10 @@ function addSym(s){
   const t = (s || "").trim().toUpperCase().replace(/^.*:/, ""); $("wIn").value = "";
   if (t && !watch.includes(t)) { watch.push(t); save(); wSynced = false; renderWatch(); syncHoldings(); ghTrack(t, true).catch(() => {}); }
 }
-function removeSym(t){ watch = watch.filter(x => x !== t); save(); renderWatch(); syncHoldings(); }
+function removeSym(t){ watch = watch.filter(x => x !== t); save(); renderWatch(); syncHoldings(); ghUntrack(t).catch(() => {}); }
 setInterval(renderWatch, 5 * 60 * 1000);   // 每 5 分钟刷新一次
+// 打开网页时确认本机用到的代码都在 tracked.txt 里（另一台设备删掉、这台还在用的，会自动加回去）
+setTimeout(() => { if (LS.get("gh_token", "")) ghTrack([...usedTickers()], true).catch(() => {}); }, 5000);
 // 持仓页开着时，每 5 分钟自动重读一次数据（只读仓库里后台已生成的文件，后台仍是每 30 分钟更新）
 setInterval(() => { if ($("v-hold").classList.contains("on") && !document.hidden) loadHold(); }, 5 * 60 * 1000);
 
