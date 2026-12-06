@@ -672,7 +672,7 @@ async function loadDiv(){
         <td title="${r.name}">${r.name.replace(/([\u4e00-\u9fff])\s+(?=[A-Za-z0-9])|([A-Za-z0-9])\s+(?=[\u4e00-\u9fff])/g, "$1$2")}</td>
         <td>$${r.last}</td><td>${b.pct != null ? `<span class="${b.bull ? "bull" : "bear"}">${b.bull ? "▲" : "▼"} ${b.pct > 0 ? "+" : ""}${b.pct}%</span>` : "—"}</td>
         <td>${ext}</td>
-        <td>${m ? `<span class="${m.gold ? "bull" : "bear"}" title="DIF 在 零轴${m.above0 ? "上方" : "下方"}">${m.gold ? "金叉" : "死叉"}${m.days}天</span><span style="color:#999;font-size:12px"> · ${m.above0 ? "零轴上" : "零轴下"}</span>` : "—"}</td>
+        <td>${m ? `<span class="${m.gold ? "bull" : "bear"}" title="DIF 在零轴${m.above0 ? "上方" : "下方"}">${m.gold ? "金叉" : "死叉"}${m.days}天</span><span style="font-size:12px"> · <span class="${m.above0 ? "bull" : "bear"}">${m.above0 ? "零轴上" : "零轴下"}</span></span>` : "—"}</td>
         <td><span class="ecat">${cat}</span></td>
         <td>${r.forming ? '<span style="color:#888" title="价格已创新低（高）、DIF 没有、MACD 柱开始缩短，但这一段还没走完；继续下跌（上涨）可能消失">形成中</span>'
           : r.confirmed ? (r.ago === 0 ? '<span class="bull">今天确认</span>' : r.ago + "天前确认") : '<span style="color:#f7a600">待确认</span>'}</td></tr>`; }).join("")}</tbody></table>`;
@@ -741,9 +741,11 @@ function renderUoa(){
   const mine = new Set([...holds, ...shorts, ...opts].map(h => h.t).concat(watch));
   const star = t => mine.has(t) ? '<span title="你的持仓或关注" style="color:#f7a600">★</span>' : "";
   const lean = {}; d.rows.forEach(r => { lean[r.t] = (lean[r.t] || 0) + uoaDir(r) * r.vol; });   // 按推测方向加权的张数
-  const tags = d.summary.length ? d.summary.map(s => { const l = lean[s.t] || 0;
-      return `<button class="tag ${l > 0 ? "bull" : l < 0 ? "bear" : ""}" onclick="openChart('${s.t}')"><b>${s.t}</b>${star(s.t)}${s.rep ? " 🔁" : ""}　Call ${wan(s.call)} · Put ${wan(s.put)}${l > 0 ? "　偏多" : l < 0 ? "　偏空" : ""}</button>`; }).join("")
-    : '<span class="note">今天暂无符合条件的异动</span>';
+  // 表格上方：今日偏多 / 今日偏空两栏（和价格背离页面一样），代码按异动金额从大到小；方向看不出的不列
+  const prem = {}; d.rows.forEach(r => { prem[r.t] = (prem[r.t] || 0) + r.prem; });
+  const side = bt => { const x = Object.keys(lean).filter(t => bt ? lean[t] > 0 : lean[t] < 0).sort((a, b) => prem[b] - prem[a]);
+    return x.length ? x.map(t => `<a onclick="openChart('${t}')" style="color:${bt ? "#26a69a" : "#ef5350"}">${t}</a>${star(t)}`).join("、") : "无"; };
+  const tags = `<div class="breadth" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;line-height:1.8"><span>今日偏多：<b>${side(true)}</b></span><span>今日偏空：<b>${side(false)}</b></span></div>`;
   const cell = (r, c) => {
     if (c === "t") return `<a onclick="openChart('${r.t}')">${r.t}</a>${star(r.t)}${info[r.t] && info[r.t].rep ? " 🔁" : ""}`;
     if (c === "type") return `<b>${r.type === "call" ? "Call" : "Put"}</b>`;
@@ -760,8 +762,7 @@ function renderUoa(){
   };
   const val = (r, c) => c === "st" ? (info[r.t] || {}).pct : c === "dir" ? uoaDir(r) : r[c];
   const rows = [...d.rows].sort((a, b) => { const x = val(a, k), y = val(b, k); return (x > y ? 1 : x < y ? -1 : 0) * dir; });
-  $("uoaBody").innerHTML = `<div class="breadth">扫描 ${d.n} 只 ｜ 有异动 ${d.summary.length} 只 ｜ 异动合约 ${d.rows.length} 个</div>
-    <div style="margin:0 4px 8px">${tags}</div>
+  $("uoaBody").innerHTML = `${tags}
     <table class="sc"><thead><tr>${UOA_COLS.map(([c, t]) => `<th onclick="uoaSortBy('${c}')">${t}${c === k ? (dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr></thead>
     <tbody>${rows.map(r => `<tr>${UOA_COLS.map(([c]) => `<td>${cell(r, c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
 }
@@ -904,7 +905,7 @@ function analyze(h, d, short){
   else {
     const gold = dif[n-1] > dea[n-1]; let k = 0;
     while (k < n - 1 && (dif[n-1-k] > dea[n-1-k]) === gold) k++;
-    macd = `<span class="${fav(n-1) ? "bull" : "bear"}">${gold ? "金叉" : "死叉"}${k}天</span><span style="color:#999;font-size:12px"> · ${dif[n-1] > 0 ? "零轴上" : "零轴下"}</span>`;
+    macd = `<span class="${fav(n-1) ? "bull" : "bear"}">${gold ? "金叉" : "死叉"}${k}天</span><span style="font-size:12px"> · <span class="${dif[n-1] > 0 ? "bull" : "bear"}">${dif[n-1] > 0 ? "零轴上" : "零轴下"}</span></span>`;
   }
   const red = hc[n-1] <= ho[n-1], below = last < bbi[n-1], dead = dif[n-1] < dea[n-1];
   const exit = short ? (!red && !below && !dead) : (red && below && dead), w = short ? "平仓" : "清仓";
@@ -1123,7 +1124,7 @@ function macdNow(c){
   const e12 = emaA(c, 12), e26 = emaA(c, 26), dif = e12.map((x, i) => x - e26[i]), dea = emaA(dif, 9), n = c.length;
   const gold = dif[n-1] > dea[n-1]; let k = 0;
   while (k < n - 1 && (dif[n-1-k] > dea[n-1-k]) === gold) k++;
-  return `<span class="${gold ? "bull" : "bear"}">${gold ? "金叉" : "死叉"}${k}天</span><span style="color:#999;font-size:12px"> · ${dif[n-1] > 0 ? "零轴上" : "零轴下"}</span>`;
+  return `<span class="${gold ? "bull" : "bear"}">${gold ? "金叉" : "死叉"}${k}天</span><span style="font-size:12px"> · <span class="${dif[n-1] > 0 ? "bull" : "bear"}">${dif[n-1] > 0 ? "零轴上" : "零轴下"}</span></span>`;
 }
 function optTable(rows){
   const head = `<thead><tr><th>代码</th><th>期权策略</th><th>到期日</th><th>剩余天数</th><th>张数</th><th>成本</th><th>期权现价</th><th>盈亏</th><th>盈亏金额</th><th>最大盈/亏</th><th>股价</th><th>日线</th><th>MACD</th><th>操作提示</th><th></th></tr></thead>`;
