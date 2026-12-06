@@ -1,9 +1,9 @@
 # MACD 背离扫描：把已保存的 K 线（charts/*.json）逐个检查，最近出现的底背离 / 顶背离写入 div.json
-#   范围：ES/NQ、行业板块、热点赛道、持仓/关注（tracked.txt）、智能选股；日线和 4H（有 4H 数据的）都查
+#   范围：ES/NQ、行业板块、热点赛道、持仓/关注（tracked.txt）、智能选股；只查日线（4H 太杂，网页 K 线图上 4H 仍有标记）
 #   判断（和网页图表上的标记完全一样，按 MACD 柱的红绿段来比）：
 #     底背离 = 相邻两段红柱（柱 < 0）：后一段最低价更低，但 DIF 最低点更高，且 DIF 在 0 轴下方
 #     顶背离 = 相邻两段绿柱（柱 > 0）：后一段最高价更高，但 DIF 最高点更低，且 DIF 在 0 轴上方
-#     后一段走完（出现金叉 / 死叉）那根 K 线 = 确认；只列最近 10 根日线 / 12 根 4H 内确认的
+#     后一段走完（出现金叉 / 死叉）那根 K 线 = 确认；只列最近 5 个交易日（一周）内确认的
 #   确认那根 K 线还没收完（日线盘中、4H 最后一根）时标"待确认"，不发通知
 #   形成中 = 最后一段还没走完，但已经满足背离条件、MACD 柱也开始缩短；可能因为继续下跌（上涨）而消失，不发通知
 #   由 bbi.py 每次运行时调用
@@ -12,7 +12,7 @@ import pandas as pd
 
 TZ = "America/New_York"
 S = 34                                                       # 前 34 根 MACD 不稳定，不用
-RECENT = {"日线": 10, "4H": 12}
+RECENT = {"日线": 5}                                         # 只看日线（4H 太杂），只列最近 5 个交易日（一周）内确认的
 
 def ema(a, n):
     k, e, out = 2 / (n + 1), a[0], []
@@ -101,6 +101,7 @@ def main():
         frames = j["frames"] if "frames" in j else {"日线": j}
         bs = bbi_state(frames["日线"]) if "日线" in frames else None
         for tf, fr in frames.items():
+            if tf != "日线": continue
             n = len(fr["c"])
             for x in divs(fr):
                 if x["conf"] is None:                        # 形成中：日期用这一段的低点 / 高点那天
