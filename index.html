@@ -224,7 +224,7 @@
       <div id="divBody"><p class="note">加载中…</p></div>
       <p class="note" style="line-height:1.9">范围：ES/NQ、行业板块、热点赛道、你的持仓和关注、智能选股；只看日线，只用已经收盘的日线（每天收盘后更新）<br>
         <b>底背离</b> = 跟上一段 MACD 红柱比，这一段价格创了新低，但 DIF 没创新低（跌势减弱）｜ <b>顶背离</b> = 跟上一段绿柱比，这一段价格创了新高，但 DIF 没创新高（涨势减弱）<br>
-        <b>待金叉 / 待死叉</b> = 背离条件已经满足，并且有转向迹象（创新低那天收阳线 / 创新高那天收阴线，或者 MACD 柱开始缩短），还没金叉 / 死叉；日期是创新低（新高）那天；金叉 / 死叉后变成确认，条件不成立会自动消失<br>
+        <b>待金叉 / 待死叉</b>（创新低那天收阳线的写作“阳线·待金叉”，创新高那天收阴线的写作“阴线·待死叉”）= 背离条件已经满足，并且有转向迹象（创新低那天收阳线 / 创新高那天收阴线，或者 MACD 柱开始缩短），还没金叉 / 死叉；日期是创新低（新高）那天；金叉 / 死叉后变成确认，条件不成立会自动消失<br>
         <b>确认</b> = 已经金叉（底背离）/ 死叉（顶背离），日期是金叉 / 死叉那天，保留 5 个交易日 ｜ 今日 = 今天确认的，以及今天创新低（新高）的待金叉 / 待死叉<br>
         日线 = 收盘价在 BBI 上方▲ / 下方▼ 多少 ｜ 距52周低点（高点）= 现价比过去一年最低（最高）价高（低）多少 ｜ MACD = 现在金叉还是死叉、已经几天 ｜ 点代码打开 K 线图（图上只标确认的背离）<br>
         ★ = 你的持仓或关注 ｜ ⚠ = 背离方向和你的仓位相反（如做多遇到顶背离）｜ 背离只是动能减弱的提示，不是买卖信号 ｜ 免责声明：仅为个人观点，不构成投资建议</p>
@@ -675,7 +675,7 @@ async function loadDiv(){
         <td>${ext}</td>
         <td>${m ? `<span class="${m.gold ? "bull" : "bear"}">${m.gold ? "金叉" : "死叉"}${m.days}天</span>` : "—"}</td>
         <td><span class="ecat">${cat}</span></td>
-        <td>${r.wait ? `<span class="${bottom ? "bull" : "bear"}" style="font-weight:600" title="背离条件已满足、有转向迹象，还没${bottom ? "金" : "死"}叉；${bottom ? "金" : "死"}叉后变成确认，条件不成立会自动消失">${bottom ? "待金叉" : "待死叉"}</span>`
+        <td>${r.wait || r.ago < 0 ? `<span class="${bottom ? "bull" : "bear"}" style="font-weight:600" title="背离条件已满足、有转向迹象，还没${bottom ? "金" : "死"}叉；${bottom ? "金" : "死"}叉后变成确认，条件不成立会自动消失">${r.candle ? (bottom ? "阳线·" : "阴线·") : ""}${bottom ? "待金叉" : "待死叉"}</span>`
           : r.ago === 0 ? '<span class="bull">今天确认</span>' : r.ago + "天前确认"}</td></tr>`; }).join("")}</tbody></table>`;
   const B = d.rows.filter(r => r.bottom), T = d.rows.filter(r => !r.bottom);
   const today = bt => { const x = d.rows.filter(r => r.bottom === bt && (r.wait ? r.new : r.ago === 0));
