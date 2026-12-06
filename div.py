@@ -5,6 +5,7 @@
 #     顶背离 = 相邻两段绿柱（柱 > 0）：后一段最高价更高，但 DIF 最高点更低，且 DIF 在 零轴上方
 #     后一段走完（出现金叉 / 死叉）那根 K 线 = 确认；只列最近 5 个交易日（一周）内确认的
 #   确认那根 K 线还没收完（日线盘中、4H 最后一根）时标"待确认"，不发通知
+#   K 线提示 = 今天创出新低（新高）、DIF 没跟着创新低（新高），且今天收阳线（阴线）；收盘后才算数，会发通知
 #   形成中 = 最后一段还没走完，但已经满足背离条件、MACD 柱也开始缩短；可能因为继续下跌（上涨）而消失，不发通知
 #   由 bbi.py 每次运行时调用
 import glob, json, os
@@ -22,7 +23,7 @@ def ema(a, n):
     return out
 
 def divs(fr):
-    c, h, l = fr["c"], fr["h"], fr["l"]
+    c, h, l, o = fr["c"], fr["h"], fr["l"], fr["o"]
     n = len(c)
     if n < S + 10: return []
     e12, e26 = ema(c, 12), ema(c, 26)
@@ -55,7 +56,11 @@ def divs(fr):
             pa, pb, a, b, hb = ext(A, l if neg else h), ext(B, l if neg else h), ext(A, dif), ext(B, dif), ext(B, hist)
             ok = (l[pb] < l[pa] and dif[b] > dif[a] and dif[b] < 0) if neg else (h[pb] > h[pa] and dif[b] < dif[a] and dif[b] > 0)
             shrink = hb < n - 1 and abs(hist[n - 1]) < abs(hist[hb]) and abs(hist[n - 1]) < abs(hist[n - 2])
-            if ok and shrink: out.append({"bottom": neg, "pa": pa, "pb": pb, "conf": None})
+            # K 线提示（更早）：今天正好创出这一段的新低（新高），比上一段更低（高），DIF 没跟着创新低（新高），
+            #   而且今天收阳线（底背离）/ 阴线（顶背离）——当天就提示，不等 MACD 柱缩短、也不等金叉 / 死叉
+            kl = pb == n - 1 and ok and (c[n - 1] > o[n - 1] if neg else c[n - 1] < o[n - 1])
+            if kl: out.append({"bottom": neg, "pa": pa, "pb": pb, "conf": None, "kline": True})
+            elif ok and shrink: out.append({"bottom": neg, "pa": pa, "pb": pb, "conf": None})
     return out
 
 def bbi_state(fr):
@@ -112,9 +117,11 @@ def main():
             if tf != "日线": continue
             n = len(fr["c"])
             for x in divs(fr):
-                if x["conf"] is None:                        # 形成中：日期用这一段的低点 / 高点那天
+                if x["conf"] is None:                        # 形成中 / K 线提示：日期用这一段的低点 / 高点那天
+                    kl = x.get("kline", False)
                     rows.append({"t": t, "name": j.get("name", t), "cat": c, "tf": tf, "bottom": x["bottom"], "bbi": bs,
-                                 "date": fmt_t(fr["d"][x["pb"]]), "ago": -1, "confirmed": False, "forming": True,
+                                 "date": fmt_t(fr["d"][x["pb"]]), "ago": 0 if kl else -1, "kline": kl,
+                                 "confirmed": kl and day_closed, "forming": not kl,
                                  "p1": [fmt_t(fr["d"][x["pa"]]), fr["l" if x["bottom"] else "h"][x["pa"]]],
                                  "p2": [fmt_t(fr["d"][x["pb"]]), fr["l" if x["bottom"] else "h"][x["pb"]]], "last": fr["c"][-1]})
                     continue

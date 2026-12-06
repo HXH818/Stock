@@ -299,7 +299,8 @@ def main():
             warn = ds and ((r["bottom"] and False in ds) or (not r["bottom"] and True in ds))   # 背离方向和仓位方向相反
             nm = r["t"] if r["name"] in ("", r["t"]) else f"{r['t']} {r['name']}"
             lines.append(f"{'⚠ ' if warn else ''}{nm}（{who}）：{r['tf']} <b>{'底背离' if r['bottom'] else '顶背离'}</b>，"
-                         f"{r['date'][5:]} 确认｜{'低点' if r['bottom'] else '高点'} {r['p1'][1]} → {r['p2'][1]}")
+                         (f"今天{'收阳线' if r['bottom'] else '收阴线'}提示（还没{'金叉' if r['bottom'] else '死叉'}）" if r.get("kline") else f"{r['date'][5:]} 确认") +
+                         f"｜{'低点' if r['bottom'] else '高点'} {r['p1'][1]} → {r['p2'][1]}")
         lines += ["", "底背离 = 价格创新低但 MACD 没有（跌势减弱）；顶背离 = 价格创新高但 MACD 没有（涨势减弱）。只是提示，不是买卖信号",
                   f'<a href="{SITE}">打开网站</a>']
         if send("\n".join(lines)):
