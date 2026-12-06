@@ -224,8 +224,8 @@
       <div id="divBody"><p class="note">加载中…</p></div>
       <p class="note" style="line-height:1.9">范围：ES/NQ、行业板块、热点赛道、你的持仓和关注、智能选股；只看日线 ｜ 列出最近一周（5 个交易日）内确认的背离，以及正在形成中的 ｜ 每 30 分钟更新<br>
         <b>底背离</b> = 相邻两段 MACD 红柱里，后一段价格创了新低，但 DIF 没创新低（跌势减弱）｜ <b>顶背离</b> = 相邻两段绿柱里，后一段价格创了新高，但 DIF 没创新高（涨势减弱）<br>
-        日期：已确认的是确认日（后一段走完、出现金叉 / 死叉那根 K 线），形成中的是这一段的最低（高）点那天 ｜ <b>形成中</b> = 价格已创新低（高）、DIF 没有、MACD 柱开始缩短，但这一段还没走完，继续下跌（上涨）可能消失 ｜ <b>待确认</b> = 确认那根日线还没收完（盘中）｜ 日线 = 收盘价在 BBI 上方▲ / 下方▼ 多少 ｜ 距52周低点（高点）= 现价比过去一年最低（最高）价高（低）多少 ｜ MACD = 现在金叉还是死叉、已经几天、DIF 在 零轴上还是下 ｜ 点代码打开 K 线图，图上同样有标记（切到 4H 也能看到 4H 的背离）<br>
-        持仓和关注里出现新的（已确认、2 根 K 线内）背离时，会发 Telegram 提醒（形成中、待确认的不发）；⚠ = 背离方向和你的仓位相反（如做多遇到顶背离）<br>
+        日期：已确认的是确认日（后一段走完、出现金叉 / 死叉那根 K 线），形成中、阳线 / 阴线提示的是这一段的最低（高）点那天 ｜ <b>阳线提示</b>（底背离）/ <b>阴线提示</b>（顶背离）= 今天创出新低（新高）、DIF 没跟着创新低（新高），并且今天收阳线（阴线），最早的提示，收盘后会发 Telegram ｜ <b>形成中</b> = 价格已创新低（高）、DIF 没有、MACD 柱开始缩短，但这一段还没走完，继续下跌（上涨）可能消失 ｜ <b>待确认</b> = 确认那根日线还没收完（盘中）｜ 日线 = 收盘价在 BBI 上方▲ / 下方▼ 多少 ｜ 距52周低点（高点）= 现价比过去一年最低（最高）价高（低）多少 ｜ MACD = 现在金叉还是死叉、已经几天、DIF 在 零轴上还是下 ｜ 点代码打开 K 线图，图上同样有标记（切到 4H 也能看到 4H 的背离）<br>
+        持仓和关注里出现新的背离时会发 Telegram 提醒：收盘后的阳线 / 阴线提示、2 天内确认的（形成中、待确认的不发）；⚠ = 背离方向和你的仓位相反（如做多遇到顶背离）<br>
         背离只是动能减弱的提示，不是买卖信号；强势行情里可能连续出现背离 ｜ 免责声明：仅为个人观点，不构成投资建议</p>
     </div>
     <div class="view" id="v-ins">
@@ -674,10 +674,11 @@ async function loadDiv(){
         <td>${ext}</td>
         <td>${m ? `<span class="${m.gold ? "bull" : "bear"}" title="DIF 在零轴${m.above0 ? "上方" : "下方"}">${m.gold ? "金叉" : "死叉"}${m.days}天</span><span style="font-size:12px"> · <span class="${m.above0 ? "bull" : "bear"}">${m.above0 ? "零轴上" : "零轴下"}</span></span>` : "—"}</td>
         <td><span class="ecat">${cat}</span></td>
-        <td>${r.forming ? '<span style="color:#888" title="价格已创新低（高）、DIF 没有、MACD 柱开始缩短，但这一段还没走完；继续下跌（上涨）可能消失">形成中</span>'
+        <td>${r.kline ? `<span style="color:#f7a600;font-weight:600" title="今天创出新低（新高）、DIF 没跟着创新低（新高），并且收${bottom ? "阳" : "阴"}线；还没${bottom ? "金" : "死"}叉，最早的提示">${r.confirmed ? "" : "盘中"}${bottom ? "阳线" : "阴线"}提示</span>`
+          : r.forming ? '<span style="color:#888" title="价格已创新低（高）、DIF 没有、MACD 柱开始缩短，但这一段还没走完；继续下跌（上涨）可能消失">形成中</span>'
           : r.confirmed ? (r.ago === 0 ? '<span class="bull">今天确认</span>' : r.ago + "天前确认") : '<span style="color:#f7a600">待确认</span>'}</td></tr>`; }).join("")}</tbody></table>`;
   const B = d.rows.filter(r => r.bottom), T = d.rows.filter(r => !r.bottom);
-  const today = bt => { const x = d.rows.filter(r => r.bottom === bt && r.confirmed && r.ago === 0);
+  const today = bt => { const x = d.rows.filter(r => r.bottom === bt && (r.kline || r.confirmed) && r.ago === 0);
     return x.length ? x.map(r => `<a onclick="openChart('${r.t}')" style="color:${bt ? "#26a69a" : "#ef5350"}">${r.t}</a>`).join("、") : "无"; };
   $("divBody").innerHTML = `<div class="breadth" style="display:grid;grid-template-columns:1fr 1fr"><span>今日底背离：<b>${today(true)}</b></span><span>今日顶背离：<b>${today(false)}</b></span></div>
     <div class="edate" style="color:#26a69a">底背离<small>价格新低、MACD没新低</small></div>${table(B, true)}
