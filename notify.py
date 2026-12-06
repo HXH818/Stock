@@ -292,7 +292,7 @@ def main():
         key = hashlib.sha256(f"div|{r['t']}|{r['tf']}|{r['bottom']}|{r['date']}".encode()).hexdigest()[:16]
         if key not in done: new.append((r, key))
     if new:
-        lines = ["<b>📐 MACD 背离提醒</b>"]
+        lines = ["<b>📐 价格背离提醒</b>（MACD）"]
         for r, _ in new:
             ds = dirs.get(r["t"], set())
             who = ("多空都有" if len(ds) > 1 else "做多" if True in ds else "做空") if ds else "关注"
