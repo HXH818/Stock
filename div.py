@@ -6,7 +6,7 @@
 #     底背离 = 这一段红柱（柱 < 0）的最低价比上一段红柱更低，但 DIF 最低点比上一段高，且 DIF 在零轴下方
 #     顶背离 = 这一段绿柱（柱 > 0）的最高价比上一段绿柱更高，但 DIF 最高点比上一段低，且 DIF 在零轴上方
 #   两个状态：
-#     待金叉 / 待死叉 = 这一段还没走完，背离条件已经满足，并且有转向迹象（任意一个）：
+#     待金叉 / 待死叉 = 这一段还没走完（创新低那天收阳线的显示“阳线·待金叉”，创新高那天收阴线的显示“阴线·待死叉”），背离条件已经满足，并且有转向迹象（任意一个）：
 #                       创新低那天收阳线（顶背离：创新高那天收阴线），或者 MACD 柱已经从最长开始缩短
 #                       → 一直显示，直到金叉 / 死叉（变成确认），或者条件不成立（自动消失）
 #     确认            = 已经金叉（底背离）/ 死叉（顶背离）；只列最近 5 个交易日内确认的
@@ -67,7 +67,7 @@ def divs(fr):
             hb = ext(B, hist)
             candle = c[pb] > o[pb] if neg else c[pb] < o[pb]                # 创新低那天收阳线 / 创新高那天收阴线
             shrink = hb < n - 1 and abs(hist[n - 1]) < abs(hist[hb]) and abs(hist[n - 1]) < abs(hist[n - 2])   # 柱子在缩短
-            if ok and (candle or shrink): out.append({"bottom": neg, "pa": pa, "pb": pb, "conf": None})
+            if ok and (candle or shrink): out.append({"bottom": neg, "pa": pa, "pb": pb, "conf": None, "candle": candle})
     return out
 
 def state(fr):
@@ -128,6 +128,7 @@ def main():
             rows.append({"t": t, "name": j.get("name", t), "cat": c, "bottom": x["bottom"], "bbi": st, "wait": wait,
                          "date": day(fr["d"][x["pb"] if wait else x["conf"]]), "ago": None if wait else n - 1 - x["conf"],
                          "new": day(fr["d"][x["pb"]]) == day(fr["d"][-1]),   # 新低（新高）就在最近这一根
+                         "candle": x.get("candle", False),                  # 创新低那天收阳线 / 创新高那天收阴线
                          "last": fr["c"][-1]})
     rows.sort(key=lambda r: (r["ago"] is not None, r["ago"] or 0, r["t"]))
     with open("div.json", "w", encoding="utf-8") as f:
