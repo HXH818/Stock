@@ -189,9 +189,9 @@
     <button data-view="sector" class="sub">行业板块</button>
     <button data-view="theme" class="sub">热点赛道</button>
     <button data-view="screen">智能选股</button>
+    <button data-view="div">价格背离</button>
     <button data-view="uoa">期权异动</button>
     <button data-view="ins">内部交易</button>
-    <button data-view="div">MACD背离</button>
     <button data-view="earn">财报前瞻</button>
     <button data-view="cal">财经日历</button>
     <div class="cap">我的交易</div>
@@ -222,7 +222,7 @@
     <div class="view" id="v-div">
       <h2 class="hh" style="margin:0 4px 2px"><small id="divUpd" style="margin-left:0;color:#111"></small></h2>
       <div id="divBody"><p class="note">加载中…</p></div>
-      <p class="note" style="line-height:1.9">范围：ES/NQ、行业板块、热点赛道、你的持仓和关注；日线和 4H 都查 ｜ 列出最近 10 根日线 / 12 根 4H 内确认的背离 ｜ 每 30 分钟更新<br>
+      <p class="note" style="line-height:1.9">范围：ES/NQ、行业板块、热点赛道、你的持仓和关注、智能选股；日线和 4H 都查（智能选股只有日线）｜ 列出最近 10 根日线 / 12 根 4H 内确认的背离 ｜ 每 30 分钟更新<br>
         <b>底背离</b> = 相邻两段 MACD 红柱里，后一段价格创了新低，但 DIF 没创新低（跌势减弱）｜ <b>顶背离</b> = 相邻两段绿柱里，后一段价格创了新高，但 DIF 没创新高（涨势减弱）<br>
         确认 = 后一段走完、出现金叉 / 死叉的那根 K 线 ｜ <b>待确认</b> = 确认那根 K 线还没收完（日线盘中、正在走的 4H），收盘后可能消失 ｜ 点代码打开 K 线图，图上同样有标记<br>
         持仓和关注里出现新的（已确认、2 根 K 线内）背离时，会发 Telegram 提醒；⚠ = 背离方向和你的仓位相反（如做多遇到顶背离）<br>

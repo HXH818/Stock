@@ -1,5 +1,5 @@
 # MACD 背离扫描：把已保存的 K 线（charts/*.json）逐个检查，最近出现的底背离 / 顶背离写入 div.json
-#   范围：ES/NQ、行业板块、热点赛道、持仓/关注（tracked.txt）；日线和 4H 都查
+#   范围：ES/NQ、行业板块、热点赛道、持仓/关注（tracked.txt）、智能选股；日线和 4H（有 4H 数据的）都查
 #   判断（和网页图表上的标记完全一样，按 MACD 柱的红绿段来比）：
 #     底背离 = 相邻两段红柱（柱 < 0）：后一段最低价更低，但 DIF 最低点更高，且 DIF 在 0 轴下方
 #     顶背离 = 相邻两段绿柱（柱 > 0）：后一段最高价更高，但 DIF 最高点更低，且 DIF 在 0 轴上方
@@ -61,6 +61,11 @@ def main():
         with open("tracked.txt", encoding="utf-8") as f:
             for t in (l.strip().upper() for l in f if l.strip() and not l.startswith("#")): cat.setdefault(t, "持仓/关注")
     except FileNotFoundError:
+        pass
+    try:                                                     # 智能选股的股票（screen.py 每天收盘后保存日线）
+        with open("screen.json", encoding="utf-8") as f:
+            for r in json.load(f).get("rows", []): cat.setdefault(r["ticker"], "智能选股")
+    except Exception:
         pass
     # 日线最后一根：工作日 16:10 以前算盘中（没收完）；4H 最后一根一律算没收完
     day_closed = now.weekday() >= 5 or now.hour * 60 + now.minute >= 16 * 60 + 10
