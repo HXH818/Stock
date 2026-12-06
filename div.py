@@ -16,7 +16,7 @@ import pandas as pd
 
 TZ = "America/New_York"
 S = 34                                                       # 前 34 根 MACD 不稳定，不用
-RECENT = 5                                                   # 确认后保留 5 个交易日
+RECENT = 5                                                   # 只保留最近 5 个交易日（确认 / 待金叉待死叉的标记日）
 
 def ema(a, n):
     k, e, out = 2 / (n + 1), a[0], []
@@ -131,13 +131,13 @@ def main():
             h4 = {"bull": f4["c"][-1] > b4, "pct": round((f4["c"][-1] / b4 - 1) * 100, 2)}
         for x in divs(fr):
             wait = x["conf"] is None
-            if not wait and x["conf"] < n - RECENT: continue
+            if (x["kd"] if wait else x["conf"]) < n - RECENT: continue          # 只留最近 5 个交易日（待金叉 / 待死叉看标记那天）
             rows.append({"t": t, "name": j.get("name", t), "cat": c, "bottom": x["bottom"], "bbi": st, "h4": h4, "wait": wait,
                          "date": day(fr["d"][x["kd"] if wait else x["conf"]]), "ago": None if wait else n - 1 - x["conf"],
                          "new": wait and x["kd"] == n - 1,                  # 待金叉 / 待死叉的标记就出在最近这一根
                          "candle": x.get("candle", False),                  # 创新低那天收阳线 / 创新高那天收阴线
                          "last": fr["c"][-1]})
-    rows.sort(key=lambda r: (r["ago"] is not None, r["ago"] or 0, r["t"]))
+    rows.sort(key=lambda r: r["t"]); rows.sort(key=lambda r: r["date"], reverse=True)   # 按日期从新到旧
     with open("div.json", "w", encoding="utf-8") as f:
         json.dump({"updated": now.strftime("%Y-%m-%d %H:%M") + " 美东", "rows": rows}, f, ensure_ascii=False)
     print(f"背离：{len(rows)} 条（待金叉 / 待死叉 {sum(r['wait'] for r in rows)}）")
