@@ -340,7 +340,7 @@
     <div class="view" id="v-bbi">
       <div class="bchead"><b id="bcT"></b><span id="bcTF"></span><span id="bcInfo"></span><a id="bcTV">TradingView →</a></div>
       <div id="bc"></div>
-      <div class="bclegend"><span id="bcLegBBI">BBI：<span style="color:#089981">━ 偏多</span> <span style="color:#f23645">━ 偏空</span>　</span><span style="color:#2962ff">━ DIF</span>　<span style="color:#e91e63">━ DEA</span>　MACD(12,26,9)</div>
+      <div class="bclegend"><span id="bcLegBBI">BBI：<span style="color:#089981">━ 偏多</span> <span style="color:#f23645">━ 偏空</span>　</span><span style="color:#2962ff">━ DIF</span>　<span style="color:#e91e63">━ DEA</span>　MACD(12,26,9)　<span style="color:#089981">↑ 底背离</span>　<span style="color:#f23645">↓ 顶背离</span>（虚线连两个低点 / 高点）</div>
     </div>
     <div class="view" id="v-stock">
       <div id="chart"></div>
@@ -729,6 +729,28 @@ function loadUoa(){
     .catch(() => $("uoaBody").innerHTML = '<p class="note">还没有数据：下一次后台更新时会自动扫描（工作日盘中约每小时一次）。</p>');
 }
 
+/* MACD 背离（按 MACD 柱的红绿段来比，和通达信等常见做法一致）：
+   底背离 = 相邻两段绿柱下方的红柱段（柱 < 0）：后一段的最低价更低，但 DIF 的最低点更高（跌势在减弱）
+   顶背离 = 相邻两段红柱段之间的绿柱段（柱 > 0）：后一段的最高价更高，但 DIF 的最高点更低（涨势在减弱）
+   只在后一段已经结束（出现金叉 / 死叉）时才标记，避免盘中反复出现又消失；每段至少 3 根 */
+function macdDiv(d, dif, dea, S){
+  const n = d.c.length, segs = [];
+  for (let i = S; i < n; i++) {
+    const neg = dif[i] - dea[i] < 0, last = segs[segs.length - 1];
+    if (last && last.neg === neg) last.e = i; else segs.push({neg, s:i, e:i});
+  }
+  const out = [];
+  for (const neg of [true, false]) {
+    const ss = segs.filter((x, k) => x.neg === neg && x.e - x.s >= 2 && k < segs.length - 1);   // 最后一段还没走完，不算
+    for (let k = 1; k < ss.length; k++) {
+      const A = ss[k - 1], B = ss[k], ext = (x, arr, lo) => { let j = x.s; for (let i = x.s; i <= x.e; i++) if (lo ? arr[i] < arr[j] : arr[i] > arr[j]) j = i; return j; };
+      const pa = ext(A, neg ? d.l : d.h, neg), pb = ext(B, neg ? d.l : d.h, neg), a = ext(A, dif, neg), b = ext(B, dif, neg);
+      if (neg ? d.l[pb] < d.l[pa] && dif[b] > dif[a] && dif[b] < 0 : d.h[pb] > d.h[pa] && dif[b] < dif[a] && dif[b] > 0)
+        out.push({bottom:neg, a, b, pa, pb});
+    }
+  }
+  return out;
+}
 /* 自绘图表：K 线 + BBI（主图），MACD（副图） */
 const smaA = (a, n) => a.map((_, i) => i < n - 1 ? null : a.slice(i - n + 1, i + 1).reduce((s, x) => s + x, 0) / n);
 function emaA(a, n){ const k = 2 / (n + 1); let e = a[0]; return a.map((x, i) => (e = i ? x * k + e * (1 - k) : x)); }
@@ -766,8 +788,18 @@ function drawBBI(d){
   const S = 34, pick = (arr, f) => T.map((t, i) => i < S ? {time:t} : f(t, arr[i], i));
   lwChart.addSeries(L.HistogramSeries, {priceLineVisible:false, lastValueVisible:false}, 1)
     .setData(pick(dif, (t, v, i) => { const h = 2 * (v - dea[i]); return {time:t, value:h, color: h >= 0 ? "#089981" : "#f23645"}; }));
-  lwChart.addSeries(L.LineSeries, {color:"#2962ff", lineWidth:1, priceLineVisible:false, crosshairMarkerVisible:false}, 1).setData(pick(dif, (t, v) => ({time:t, value:v})));
+  const difS = lwChart.addSeries(L.LineSeries, {color:"#2962ff", lineWidth:1, priceLineVisible:false, crosshairMarkerVisible:false}, 1);
+  difS.setData(pick(dif, (t, v) => ({time:t, value:v})));
   lwChart.addSeries(L.LineSeries, {color:"#e91e63", lineWidth:1, priceLineVisible:false, crosshairMarkerVisible:false}, 1).setData(pick(dea, (t, v) => ({time:t, value:v})));
+  // 背离：标在 MACD 副图（DIF 线上的箭头 + 两个低点/高点之间的虚线），主图上也连一条虚线
+  const divs = macdDiv(d, dif, dea, S), mk = [];
+  divs.forEach(x => {
+    const col = x.bottom ? "#089981" : "#f23645", opt = {color:col, lineWidth:1, lineStyle:2, priceLineVisible:false, lastValueVisible:false, crosshairMarkerVisible:false, pointMarkersVisible:false};
+    lwChart.addSeries(L.LineSeries, opt, 1).setData([{time:T[x.a], value:dif[x.a]}, {time:T[x.b], value:dif[x.b]}]);
+    lwChart.addSeries(L.LineSeries, opt, 0).setData([{time:T[x.pa], value:x.bottom ? d.l[x.pa] : d.h[x.pa]}, {time:T[x.pb], value:x.bottom ? d.l[x.pb] : d.h[x.pb]}]);
+    mk.push({time:T[x.b], position: x.bottom ? "belowBar" : "aboveBar", color:col, shape: x.bottom ? "arrowUp" : "arrowDown", text: x.bottom ? "底背离" : "顶背离"});
+  });
+  if (mk.length && L.createSeriesMarkers) L.createSeriesMarkers(difS, mk.sort((a, b) => (a.time > b.time) - (a.time < b.time)));
   lwChart.panes()[1].setHeight(170);
   lwChart.timeScale().setVisibleLogicalRange({from: n - 130, to: n + 2});
   const c = d.c[n-1], b = bbi[n-1], up = c > b;
