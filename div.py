@@ -84,6 +84,14 @@ def state(fr):
         up, k = dif[-1] > dea[-1], 0
         while k < len(c) - 1 and (dif[-1 - k] > dea[-1 - k]) == up: k += 1
         out["macd"] = {"gold": up, "days": k}
+    # 平均K线（Heikin-Ashi）：现在是绿（平均收 > 平均开）还是红，已经连续几天
+    o = fr["o"]; ho, hc, g = (o[0] + c[0]) / 2, (o[0] + h[0] + l[0] + c[0]) / 4, []
+    for i in range(len(c)):
+        if i: ho, hc = (ho + hc) / 2, (o[i] + h[i] + l[i] + c[i]) / 4
+        g.append(hc > ho)
+    k = 0
+    while k < len(g) and g[-1 - k] == g[-1]: k += 1
+    out["ha"] = {"green": g[-1], "days": k}
     return out
 
 def day(t):
