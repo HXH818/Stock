@@ -124,10 +124,15 @@ def main():
             fr = {k: fr[k][:-1] for k in ("d", "o", "h", "l", "c")}
         n = len(fr["c"])
         st = state(fr)
+        h4 = None                                                          # 4H：收盘价在 BBI 上 / 下（只有带 4H 的图表才有）
+        f4 = j.get("frames", {}).get("4H")
+        if f4 and len(f4["c"]) >= 24:
+            b4 = sum(sum(f4["c"][-k:]) / k for k in (3, 6, 12, 24)) / 4
+            h4 = {"bull": f4["c"][-1] > b4, "pct": round((f4["c"][-1] / b4 - 1) * 100, 2)}
         for x in divs(fr):
             wait = x["conf"] is None
             if not wait and x["conf"] < n - RECENT: continue
-            rows.append({"t": t, "name": j.get("name", t), "cat": c, "bottom": x["bottom"], "bbi": st, "wait": wait,
+            rows.append({"t": t, "name": j.get("name", t), "cat": c, "bottom": x["bottom"], "bbi": st, "h4": h4, "wait": wait,
                          "date": day(fr["d"][x["kd"] if wait else x["conf"]]), "ago": None if wait else n - 1 - x["conf"],
                          "new": wait and x["kd"] == n - 1,                  # 待金叉 / 待死叉的标记就出在最近这一根
                          "candle": x.get("candle", False),                  # 创新低那天收阳线 / 创新高那天收阴线

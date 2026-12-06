@@ -660,10 +660,11 @@ async function loadDiv(){
   const mine = new Set([...holds, ...shorts, ...opts].map(h => h.t).concat(watch));
   const dirOf = t => { const L = holds.some(h => h.t === t) || opts.some(o => o.t === t && OT[o.type].bull), S = shorts.some(h => h.t === t) || opts.some(o => o.t === t && !OT[o.type].bull); return {L, S}; };
   // 底背离多一列“距52周新低”，顶背离多一列“距52周新高”；MACD = 现在是金叉还是死叉、已经几天、DIF 在 零轴上还是下
-  const W = [8.2, 10.7, 18.8, 10.0, 11.2, 10.6, 9.4, 10.7, 10.4];
+  const W = [7.4, 9.6, 16.4, 8.6, 9.6, 9.6, 9.6, 8.8, 10.8, 9.6];
+  const bb = x => x && x.pct != null ? `<span class="${x.bull ? "bull" : "bear"}">${x.bull ? "▲" : "▼"} ${x.pct > 0 ? "+" : ""}${x.pct}%</span>` : "—";
   const table = (rs, bottom) => !rs.length ? '<p class="note" style="margin:6px 4px">最近没有。</p>' :
-    `<table class="sc etab earnt"><colgroup>${W.map(w => `<col style="width:${w}%">`).join("")}</colgroup><thead><tr><th>日期</th><th>代码</th><th>名称</th><th>现价</th><th>日线</th>
-      <th>${bottom ? "距52周低点" : "距52周高点"}</th><th>MACD</th><th>类别</th><th>状态</th></tr></thead><tbody>${rs.map(r => {
+    `<table class="sc etab earnt"><colgroup>${W.map(w => `<col style="width:${w}%">`).join("")}</colgroup><thead><tr><th>日期</th><th>代码</th><th>名称</th><th>现价</th>
+      <th>${bottom ? "距52周低点" : "距52周高点"}</th><th>4H</th><th>日线</th><th>MACD</th><th>状态</th><th>类别</th></tr></thead><tbody>${rs.map(r => {
       const dr = dirOf(r.t), warn = (bottom && dr.S) || (!bottom && dr.L), b = r.bbi || {}, m = b.macd;
       const cat = r.cat === "持仓/关注" ? catLabel(r.cat, r.t) : r.cat;
       const ext = bottom ? (b.lo52 == null ? "—" : b.lo52 <= 0.05 ? '<span class="bear">新低</span>' : "+" + b.lo52 + "%")
@@ -671,12 +672,11 @@ async function loadDiv(){
       return `<tr><td>${r.date.slice(5)}</td>
         <td><a onclick="openChart('${r.t}')">${r.t}</a>${mine.has(r.t) ? '<span style="color:#f7a600">★</span>' : ""}${warn ? ' <span title="背离方向和你的仓位相反" style="color:#f7a600">⚠</span>' : ""}</td>
         <td title="${r.name}">${r.name.replace(/([\u4e00-\u9fff])\s+(?=[A-Za-z0-9])|([A-Za-z0-9])\s+(?=[\u4e00-\u9fff])/g, "$1$2")}</td>
-        <td>$${r.last}</td><td>${b.pct != null ? `<span class="${b.bull ? "bull" : "bear"}">${b.bull ? "▲" : "▼"} ${b.pct > 0 ? "+" : ""}${b.pct}%</span>` : "—"}</td>
-        <td>${ext}</td>
+        <td>$${r.last}</td><td>${ext}</td><td>${bb(r.h4)}</td><td>${bb(b)}</td>
         <td>${m ? `<span class="${m.gold ? "bull" : "bear"}">${m.gold ? "金叉" : "死叉"}${m.days}天</span>` : "—"}</td>
-        <td><span class="ecat">${cat}</span></td>
         <td>${r.wait || r.ago < 0 ? `<span class="${bottom ? "bull" : "bear"}" style="font-weight:600" title="背离条件已满足、有转向迹象，还没${bottom ? "金" : "死"}叉；${bottom ? "金" : "死"}叉后变成确认，条件不成立会自动消失">${r.candle ? (bottom ? "阳线·" : "阴线·") : ""}${bottom ? "待金叉" : "待死叉"}</span>`
-          : r.ago === 0 ? '<span class="bull">今天确认</span>' : r.ago + "天前确认"}</td></tr>`; }).join("")}</tbody></table>`;
+          : r.ago === 0 ? '<span class="bull">今天确认</span>' : r.ago + "天前确认"}</td>
+        <td><span class="ecat">${cat}</span></td></tr>`; }).join("")}</tbody></table>`;
   const B = d.rows.filter(r => r.bottom), T = d.rows.filter(r => !r.bottom);
   const today = bt => { const x = d.rows.filter(r => r.bottom === bt && (r.wait ? r.new : r.ago === 0));
     return x.length ? x.map(r => `<a onclick="openChart('${r.t}')" style="color:${bt ? "#26a69a" : "#ef5350"}">${r.t}</a>`).join("、") : "无"; };
