@@ -287,7 +287,8 @@ def main():
     #   记录跨天保存（只存哈希，不在公开仓库里留下代码），最多保留最近 500 条
     done = set(st.get("div", []))
     new = []
-    for r in load("div.json", {}).get("rows", []):
+    DIV_ALERT = False                                        # 先关掉：网页上的价格背离逻辑理清楚以后再开
+    for r in (load("div.json", {}).get("rows", []) if DIV_ALERT else []):
         if not r.get("confirmed") or r["ago"] > 2 or (r["t"] not in dirs and r["t"] not in watch): continue   # 只发最近 2 根内确认的
         key = hashlib.sha256(f"div|{r['t']}|{r['tf']}|{r['bottom']}|{r['date']}".encode()).hexdigest()[:16]
         if key not in done: new.append((r, key))
