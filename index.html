@@ -165,7 +165,7 @@
   .dir{display:inline-block;font-size:11px;font-weight:700;color:#fff;border-radius:3px;padding:0 4px;margin-right:4px}
   .dir.L{background:#089981} .dir.S{background:#f23645} .dir.O{background:#8e44ad}
   .hbox select{border:1px solid #d1d5db;border-radius:4px;padding:3px 4px;font-size:13px}
-  table.sc.optt td,table.sc.optt th{padding-left:6px;padding-right:6px}
+  table.sc.optt{width:100%} table.sc.optt td,table.sc.optt th{padding-left:5px;padding-right:5px} table.sc.optt td.ost{white-space:normal;min-width:150px}   /* 屏幕窄时期权策略自动换行，其他列不挤 */
   table.sc.hold td,table.sc.hold th{text-align:center} table.sc.hold td{padding-top:8px;padding-bottom:8px} table.sc.hold th{padding-top:8px;padding-bottom:8px} table.sc.book{table-layout:fixed;width:100%} table.sc.histt td:first-child{text-align:left}
   .stb{position:relative;width:100%;max-width:140px;height:6px;background:linear-gradient(90deg,#fde2e4 0,#fde2e4 33.3%,#d9f2ec 33.3%,#d9f2ec 100%);border-radius:3px;margin:0 auto}
   .stb .z{position:absolute;left:33.3%;top:-3px;bottom:-3px;width:1px;background:#999}
@@ -679,7 +679,7 @@ async function loadDiv(){
   const B = d.rows.filter(r => r.bottom), T = d.rows.filter(r => !r.bottom);
   const today = bt => { const x = d.rows.filter(r => r.bottom === bt && r.confirmed && r.ago === 0);
     return x.length ? x.map(r => `<a onclick="openChart('${r.t}')" style="color:${bt ? "#26a69a" : "#ef5350"}">${r.t}</a>`).join("、") : "无"; };
-  $("divBody").innerHTML = `<div class="breadth" style="line-height:1.9">今日底背离：<b>${today(true)}</b><br>今日顶背离：<b>${today(false)}</b></div>
+  $("divBody").innerHTML = `<div class="breadth" style="display:grid;grid-template-columns:1fr 1fr"><span>今日底背离：<b>${today(true)}</b></span><span>今日顶背离：<b>${today(false)}</b></span></div>
     <div class="edate" style="color:#26a69a">底背离<small>价格新低、MACD没新低</small></div>${table(B, true)}
     <div class="edate" style="color:#ef5350">顶背离<small>价格新高、MACD没新高</small></div>${table(T, false)}`;
 }
@@ -898,15 +898,14 @@ function analyze(h, d, short){
   const last = c[n-1], pnl = short ? (1 - last / h.price) * 100 : (last / h.price - 1) * 100;
   // MACD：做多等金叉（DIF 上穿 DEA），做空等死叉（DIF 下穿 DEA）
   const fav = i => short ? dif[i] < dea[i] : dif[i] > dea[i], [X, Y] = short ? ["死叉", "金叉"] : ["金叉", "死叉"];
+  // 显示 MACD 现在的状态：金叉 / 死叉、已经持续几天（和价格背离页面一样）；对仓位有利为绿，不利为红
   let macd;
   if (i0 < 0) macd = "等收盘数据";
-  else if (fav(i0)) macd = `✓ 入场时已${X}`;
   else {
-    let k = -1;
-    for (let i = i0 + 1; i < n; i++) if (fav(i) && !fav(i-1)) { k = i; break; }
-    macd = k > 0 ? `✓ 第${k - i0}天${X}` : "等待中";
+    const gold = dif[n-1] > dea[n-1]; let k = 0;
+    while (k < n - 1 && (dif[n-1-k] > dea[n-1-k]) === gold) k++;
+    macd = `<span class="${fav(n-1) ? "bull" : "bear"}">${gold ? "金叉" : "死叉"}${k}天</span>`;
   }
-  if (macd.startsWith("✓") && !fav(n-1) && dif[n-1] !== dea[n-1]) macd = `✗ 已${Y}`;
   const red = hc[n-1] <= ho[n-1], below = last < bbi[n-1], dead = dif[n-1] < dea[n-1];
   const exit = short ? (!red && !below && !dead) : (red && below && dead), w = short ? "平仓" : "清仓";
   let act = "持有", cls = "";
@@ -941,9 +940,9 @@ const bbiCell = (r, unit, flip) => !r ? '<span style="color:#bbb">—</span>' : 
 const usd1 = v => "$" + v.toFixed(1);   // 股票成本、现价：$286.0
 const usd0 = v => "$" + Math.round(v).toLocaleString("en-US");  // 期权每张金额：$140、$1,000
 function bookTable(s, rows){   // 一个模块（做多 / 做空）的表格
-  const L = s === "L", head = `<thead><tr><th>代码</th><th>成本</th><th>股数</th><th>现价</th><th>涨跌%</th><th>盈亏</th><th>盈亏金额</th><th>日线</th><th>4H</th><th>止损 ← → 止盈</th><th>MACD</th><th>操作提示</th><th></th></tr></thead>`;
+  const L = s === "L", head = `<thead><tr><th>代码</th><th>成本</th><th>股数</th><th>现价</th><th>涨跌%</th><th>盈亏</th><th>盈亏金额</th><th>4H</th><th>日线</th><th>MACD</th><th>止损 ← → 止盈</th><th>操作提示</th><th></th></tr></thead>`;
   // 做多、做空用同一套固定列宽，有没有仓位、内容长短都不影响，两张表的列上下对齐
-  const cols = `<colgroup>${[6, 6, 6, 6, 7, 7, 7, 9, 10, 14, 7, 8, 7].map(w => `<col style="width:${w}%">`).join("")}</colgroup>`;
+  const cols = `<colgroup>${[6, 6, 6, 6, 7, 7, 7, 10, 9, 7, 14, 8, 7].map(w => `<col style="width:${w}%">`).join("")}</colgroup>`;
   if (!rows.length) return `<table class="sc hold book">${cols}${head}</table>`;   // 没有仓位：只留标题行，不留空行
   return `<table class="sc hold book">${cols}${head}<tbody>
     ${rows.map((r, n) => ({...r, i: n})).sort((x, y) => (y.a ? y.a.pnl : -1e9) - (x.a ? x.a.pnl : -1e9))   // 按盈亏% 从高到低，没有数据的排最后；i 保留原始位置给按钮用
@@ -951,7 +950,7 @@ function bookTable(s, rows){   // 一个模块（做多 / 做空）的表格
       <tr><td><a onclick="openHoldChart('${s}', ${i})">${h.t}</a></td><td title="${lotTip(h)}">${usd1(h.price)}${h.lots && h.lots.length > 1 ? `<sup style="color:#888">均</sup>` : ""}</td><td title="${lotTip(h)}">${h.shares}${h.lots && h.lots.length > 1 ? `<span style="color:#888;font-size:11px">（${h.lots.length}笔）</span>` : ""}</td>
       <td>${usd1(a.last)}</td><td class="${a.last >= a.prev ? "bull" : "bear"}">${sgn((a.last / a.prev - 1) * 100)}%</td>
       <td class="${a.pnl >= 0 ? "bull" : "bear"}"><b>${sgn(a.pnl)}%</b></td><td class="${a.amt >= 0 ? "bull" : "bear"}">${money(a.amt)}</td>
-      <td>${bbiCell(a.d1, "天", false)}</td><td>${bbiCell(a.h4, "根", true)}</td><td>${stopBar(a.pnl)}</td><td>${a.macd}</td><td class="act ${a.cls}">${a.act}</td>
+      <td>${bbiCell(a.h4, "根", true)}</td><td>${bbiCell(a.d1, "天", false)}</td><td>${a.macd}</td><td>${stopBar(a.pnl)}</td><td class="act ${a.cls}">${a.act}</td>
       <td><button class="mini" onclick="sellHold('${s}', ${i}, ${a.last}, '${a.act}')">${L ? "清仓" : "平仓"}</button><button class="mini" style="color:#999" onclick="delHold('${s}', ${i})">删除</button></td></tr>`).join("")}
     </tbody></table>`;
 }
@@ -1118,9 +1117,17 @@ function moneyTag(o, spot){
   const c = good ? "#26a69a" : "#ef5350";
   return `<sup style="color:${c};font-size:11px;margin-left:3px;font-weight:600">${txt}</sup>`;
 }
+// 股票日线 MACD 现在的状态：金叉 / 死叉、已持续几天
+function macdNow(c){
+  if (!c || c.length < 35) return "—";
+  const e12 = emaA(c, 12), e26 = emaA(c, 26), dif = e12.map((x, i) => x - e26[i]), dea = emaA(dif, 9), n = c.length;
+  const gold = dif[n-1] > dea[n-1]; let k = 0;
+  while (k < n - 1 && (dif[n-1-k] > dea[n-1-k]) === gold) k++;
+  return `<span class="${gold ? "bull" : "bear"}">${gold ? "金叉" : "死叉"}${k}天</span>`;
+}
 function optTable(rows){
-  const head = `<thead><tr><th>代码</th><th>期权策略</th><th>到期日</th><th>剩余天数</th><th>张数</th><th>成本</th><th>期权价</th><th>盈亏</th><th>盈亏金额</th><th>最大盈/亏</th><th>盈亏平衡</th><th>现价</th><th>日线</th><th>操作提示</th><th></th></tr></thead>`;
-  if (!rows.length) return `<table class="sc hold">${head}</table>`;   // 没有仓位：只留标题行，不留空行
+  const head = `<thead><tr><th>代码</th><th>期权策略</th><th>到期日</th><th>剩余天数</th><th>张数</th><th>成本</th><th>期权现价</th><th>盈亏</th><th>盈亏金额</th><th>最大盈/亏</th><th>股价</th><th>日线</th><th>MACD</th><th>操作提示</th><th></th></tr></thead>`;
+  if (!rows.length) return `<table class="sc hold optt">${head}</table>`;   // 没有仓位：只留标题行，不留空行
   const m = v => v == null ? "不限" : money(v * 100);
   // 同一标的的几个期权挨在一起：标的代码、标的现价只写一次，跨几行垂直居中
   return `<table class="sc hold optt">${head}<tbody>${rows.map(({o, a}, i) => {
@@ -1129,14 +1136,14 @@ function optTable(rows){
     const und = (g.find(r => r.und) || {}).und, rs = n > 1 ? ` rowspan="${n}" style="vertical-align:middle"` : "";
     const spot = (g.find(r => r.a && r.a.spot) || {}).a?.spot || (und ? und.c[und.c.length - 1] : null);
     const tCell = first ? `<td${rs}><a onclick="openChart('${o.t}')">${o.t}</a></td>` : "";
-    const sCell = first ? `<td${rs}>${spot ? usd1(spot) : "—"}</td><td${rs}>${bbiCell(und ? bbiStat(und.c) : null, "天", false)}</td>` : "";
-    const head5 = `${tCell}<td style="text-align:left">${st}${moneyTag(o, spot)}</td><td>${o.exp}</td><td>${a ? a.dte : dteOf(o.exp)}</td>
+    const sCell = first ? `<td${rs}>${spot ? usd1(spot) : "—"}</td><td${rs}>${bbiCell(und ? bbiStat(und.c) : null, "天", false)}</td><td${rs}>${macdNow(und && und.c)}</td>` : "";
+    const head5 = `${tCell}<td class="ost" style="text-align:left">${st}${moneyTag(o, spot)}</td><td>${o.exp}</td><td>${a ? a.dte : dteOf(o.exp)}</td>
       <td>${o.qty}</td><td>${usd0(o.price * 100)} ${T.debit ? "付" : "收"}</td>`;   // 每张金额 = 每股 × 100
     const btn = `<button class="mini" onclick="sellOpt(${i}, ${a ? a.val.toFixed(2) : o.price})">平仓</button><button class="mini" style="color:#999" onclick="delOpt(${i})">删除</button>`;
-    if (!a) return `<tr>${head5}<td colspan="5" class="note" style="margin:0">报价生成中…（约 1–2 分钟后刷新）</td>${sCell}<td></td><td>${btn}</td></tr>`;
+    if (!a) return `<tr>${head5}<td colspan="4" class="note" style="margin:0">报价生成中…（约 1–2 分钟后刷新）</td>${sCell}<td></td><td>${btn}</td></tr>`;
     return `<tr>${head5}<td>${usd0(a.val * 100)}${a.est ? '<sup style="color:#f7a600" title="部分合约没有买卖报价，按相邻合约的隐含波动率估算">估</sup>' : ""}</td>
       <td class="${a.pl >= 0 ? "bull" : "bear"}"><b>${sgn(a.pct)}%</b></td><td class="${a.amt >= 0 ? "bull" : "bear"}">${money(a.amt)}</td>
-      <td>${m(a.maxP && a.maxP * o.qty)}/${money(a.maxL * o.qty * 100)}</td><td>${usd1(a.be)}</td>${sCell}
+      <td>${m(a.maxP && a.maxP * o.qty)}/${money(a.maxL * o.qty * 100)}</td>${sCell}
       <td class="act ${a.cls}">${a.act}</td><td>${btn}</td></tr>`;
   }).join("")}</tbody></table>`;
 }
