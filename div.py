@@ -59,11 +59,19 @@ def divs(fr):
     return out
 
 def bbi_state(fr):
-    """日线收盘价相对 BBI：偏多 / 偏空、偏离%"""
-    c = fr["c"]
+    """日线：收盘价相对 BBI（偏多 / 偏空、偏离%）、距 52 周新高 / 新低、MACD 现状（金叉 / 死叉几天、在 0 轴上 / 下）"""
+    c, h, l = fr["c"], fr["h"], fr["l"]
     if len(c) < 24: return None
     b = sum(sum(c[-k:]) / k for k in (3, 6, 12, 24)) / 4
-    return {"bull": c[-1] > b, "pct": round((c[-1] / b - 1) * 100, 2)}
+    out = {"bull": c[-1] > b, "pct": round((c[-1] / b - 1) * 100, 2),
+           "hi52": round((c[-1] / max(h[-252:]) - 1) * 100, 1), "lo52": round((c[-1] / min(l[-252:]) - 1) * 100, 1)}
+    if len(c) >= S:
+        dif = [a - b for a, b in zip(ema(c, 12), ema(c, 26))]
+        dea = ema(dif, 9)
+        up, k = dif[-1] > dea[-1], 0
+        while k < len(c) - 1 and (dif[-1 - k] > dea[-1 - k]) == up: k += 1
+        out["macd"] = {"gold": up, "days": k, "above0": dif[-1] > 0}
+    return out
 
 def fmt_t(t):
     return t if isinstance(t, str) else pd.Timestamp(t, unit="s").strftime("%Y-%m-%d %H:%M")
