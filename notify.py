@@ -224,7 +224,7 @@ def main():
     now = pd.Timestamp.now(tz=TZ)
     today, hm, wd = now.strftime("%Y-%m-%d"), now.hour * 60 + now.minute, now.weekday()
     st = load(STATE, {})
-    if st.get("date") != today: st = {"date": today, "sent": [], "summary": st.get("summary")}
+    if st.get("date") != today: st = {"date": today, "sent": [], "summary": st.get("summary"), "div": st.get("div", [])}
     force = os.environ.get("NOTIFY_NOW") == "true"
     pos = positions()
 
@@ -282,6 +282,28 @@ def main():
         lines += ["", f'<a href="{SITE}">打开网站</a>']
         if send("\n".join(lines)):
             st["sent"] += [f"h4|{t}|{r['end']}" for t, r, *_ in held + other]
+
+    # MACD 背离提醒：只看持仓和关注；已确认的（确认那根 K 线已收完）才发；同一条只发一次
+    #   记录跨天保存（只存哈希，不在公开仓库里留下代码），最多保留最近 500 条
+    done = set(st.get("div", []))
+    new = []
+    for r in load("div.json", {}).get("rows", []):
+        if not r.get("confirmed") or r["ago"] > 2 or (r["t"] not in dirs and r["t"] not in watch): continue   # 只发最近 2 根内确认的
+        key = hashlib.sha256(f"div|{r['t']}|{r['tf']}|{r['bottom']}|{r['date']}".encode()).hexdigest()[:16]
+        if key not in done: new.append((r, key))
+    if new:
+        lines = ["<b>📐 MACD 背离提醒</b>"]
+        for r, _ in new:
+            ds = dirs.get(r["t"], set())
+            who = ("多空都有" if len(ds) > 1 else "做多" if True in ds else "做空") if ds else "关注"
+            warn = ds and ((r["bottom"] and False in ds) or (not r["bottom"] and True in ds))   # 背离方向和仓位方向相反
+            nm = r["t"] if r["name"] in ("", r["t"]) else f"{r['t']} {r['name']}"
+            lines.append(f"{'⚠ ' if warn else ''}{nm}（{who}）：{r['tf']} <b>{'底背离' if r['bottom'] else '顶背离'}</b>，"
+                         f"{r['date'][5:]} 确认｜{'低点' if r['bottom'] else '高点'} {r['p1'][1]} → {r['p2'][1]}")
+        lines += ["", "底背离 = 价格创新低但 MACD 没有（跌势减弱）；顶背离 = 价格创新高但 MACD 没有（涨势减弱）。只是提示，不是买卖信号",
+                  f'<a href="{SITE}">打开网站</a>']
+        if send("\n".join(lines)):
+            st["div"] = (st.get("div", []) + [k for _, k in new])[-500:]
 
     # 收盘总结：工作日 17:00 以后一次；手动运行时勾选“立即发送”可随时发
     if force or (wd < 5 and hm >= 17 * 60 and st.get("summary") != today):

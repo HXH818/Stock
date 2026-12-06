@@ -273,6 +273,12 @@ if __name__ == "__main__":
     with open("data.json", "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False)
 
+    # MACD 背离扫描（读刚保存的 K 线，写入 div.json）
+    try:
+        import div
+        div.main()
+    except Exception as e:
+        print("失败: 背离", e)
     # 指数期权仓位（SPX/SPY、NDX/QQQ），写入 options.json；失败不影响上面的数据
     try:
         import options
