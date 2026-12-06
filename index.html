@@ -806,10 +806,14 @@ function openChart(t){
     .then(d => { if (chartLines) { d.lines = chartLines; chartLines = null; } showView("bbi"); showFrame(d, d.frames ? Object.keys(d.frames)[0] : null); })
     .catch(() => setSymbol(t));
 }
-function showFrame(d, tf){   // 有多个周期（ES/NQ：日线 / 4H）时显示切换按钮
-  $("bcTF").innerHTML = d.frames ? Object.keys(d.frames).map(k =>
-    `<button class="tfbtn${k === tf ? " on" : ""}">${k}</button>`).join(" ") : "";
-  $("bcTF").querySelectorAll("button").forEach(b => b.onclick = () => showFrame(d, b.textContent));
+let haOn; try { haOn = localStorage.getItem("ha") === "1"; } catch(e){ haOn = false; }   // 平均K线（Heikin-Ashi）开关，记住上次的选择
+function showFrame(d, tf){   // 有多个周期（ES/NQ：日线 / 4H）时显示切换按钮；最后一个是“平均K线”开关
+  $("bcTF").innerHTML = (d.frames ? Object.keys(d.frames).map(k =>
+    `<button class="tfbtn${k === tf ? " on" : ""}">${k}</button>`).join(" ") + " " : "")
+    + `<button class="tfbtn${haOn ? " on" : ""}" data-ha="1" title="平均K线（Heikin-Ashi）：BBI、MACD 和收盘价仍按真实价格计算">平均K线</button>`;
+  $("bcTF").querySelectorAll("button").forEach(b => b.onclick = () => {
+    if (b.dataset.ha) { haOn = !haOn; try { localStorage.setItem("ha", haOn ? "1" : "0"); } catch(e){} showFrame(d, tf); }
+    else showFrame(d, b.textContent); });
   drawBBI(d.frames ? {...d, ...d.frames[tf], intraday: tf !== "日线"} : d);
 }
 function drawBBI(d){
@@ -821,7 +825,11 @@ function drawBBI(d){
     rightPriceScale:{borderColor:"#e5e7eb"}, timeScale:{borderColor:"#e5e7eb", timeVisible: !!d.intraday}});
   const T = d.d;
   const candles = lwChart.addSeries(L.CandlestickSeries, {upColor:"#089981", downColor:"#f23645", borderVisible:false, wickUpColor:"#089981", wickDownColor:"#f23645"});
-  candles.setData(T.map((t, i) => ({time:t, open:d.o[i], high:d.h[i], low:d.l[i], close:d.c[i]})));
+  if (haOn) {   // 平均K线：收 = (开+高+低+收)/4，开 = (前一根平均开 + 前一根平均收)/2，高 / 低 取三者最大 / 最小
+    let po, pc;
+    candles.setData(T.map((t, i) => { const hc = (d.o[i] + d.h[i] + d.l[i] + d.c[i]) / 4, ho = i ? (po + pc) / 2 : (d.o[i] + d.c[i]) / 2;
+      po = ho; pc = hc; return {time:t, open:ho, high:Math.max(d.h[i], ho, hc), low:Math.min(d.l[i], ho, hc), close:hc}; }));
+  } else candles.setData(T.map((t, i) => ({time:t, open:d.o[i], high:d.h[i], low:d.l[i], close:d.c[i]})));
   (d.lines || []).forEach(x => candles.createPriceLine({price:x.p, color:x.c, lineWidth:1, lineStyle:2, axisLabelVisible:true, title:x.t}));
   const m3 = smaA(d.c,3), m6 = smaA(d.c,6), m12 = smaA(d.c,12), m24 = smaA(d.c,24);
   const bbi = d.c.map((_, i) => m24[i] == null ? null : (m3[i] + m6[i] + m12[i] + m24[i]) / 4);
