@@ -1,7 +1,7 @@
 # 由 GitHub Actions 定时运行：计算 ES/NQ 的日线和 4H BBI、行业板块和热点赛道 ETF 的日线 + 4H BBI（4H 含早盘和盘后）、VIX，写入 data.json
 # 同时保存 K 线数据到 charts/，供网页画 K 线 + BBI + MACD 图
 # BBI = (MA3 + MA6 + MA12 + MA24) / 4；价格 > BBI 为偏多，< BBI 为偏空
-import json, os
+import json, re, os
 import pandas as pd
 import yfinance as yf
 
@@ -96,6 +96,8 @@ def ha_signal(k, look=3):
     return "", None
 
 def ohlc(tk, period, interval, key=None, prepost=False):
+    if interval == "1d" and period == "1y":
+        period = "2y"          # 雅虎的 "1y" 有时只给 10 个多月（例如从 1/22 开始，只有 220 根）；多取一些，保存时只留最近 252 根
     k = yf.Ticker(tk).history(period=period, interval=interval, prepost=prepost)[["Open", "High", "Low", "Close"]].dropna()
     if k.index.tz is not None:
         k.index = k.index.tz_convert(TZ)
@@ -163,6 +165,25 @@ def pack(k, intraday=False):
     d = ([int(x.tz_localize(None).timestamp()) for x in k.index] if intraday
          else [x.strftime("%Y-%m-%d") for x in k.index])
     return {"d": d, **{c.lower()[0]: [round(float(v), 2) for v in k[c]] for c in ["Open", "High", "Low", "Close"]}}
+
+_SP = None
+def company_name(tk, cached):
+    """持仓/关注的公司名：先用标普 500 名单（sp500.json），没有再问雅虎一次；之后存在图表文件里，不再重复查"""
+    global _SP
+    if cached and cached != tk: return cached
+    if _SP is None:
+        try:
+            with open("sp500.json", encoding="utf-8") as f: _SP = {x["ticker"]: x["name"] for x in json.load(f)}
+        except Exception: _SP = {}
+    if tk in _SP: return _SP[tk]
+    try:
+        info = yf.Ticker(tk).info
+        n = (info.get("shortName") or info.get("longName") or "").strip()
+    except Exception:
+        return tk
+    n = re.sub(r"[,.]?\s+(Inc|Corp|Corporation|Co|Ltd|Limited|plc|PLC|N\.V|S\.A|Holdings?|Group|Class [A-C].*|Common Stock.*)\.?$", "", n).strip()
+    n = re.sub(r"[,.]?\s+(Inc|Corp|Corporation|Ltd|Holdings?)\.?$", "", n).strip()   # 有时有两层，如 "XX Holdings, Inc."
+    return n or tk
 
 def read_tracked():
     """tracked.txt：持仓页需要跟踪的股票代码，一行一个（由网页"添加持仓"自动维护）"""
@@ -247,6 +268,7 @@ if __name__ == "__main__":
             try:
                 with open(f"charts/{tk}.json", encoding="utf-8") as f: name = json.load(f).get("name", tk)
             except Exception: pass
+            name = company_name(tk, name)
             h = ohlc(tk, "1y", "1d", tk)
             if h.empty: continue
             if len(h) < 30:                           # 新上市不到 30 天（如 ANT）：先保存 K 线（网页能显示价格和图），BBI 等指标等数据够了再算
