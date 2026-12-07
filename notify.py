@@ -343,7 +343,6 @@ def main():
             warn = (sg == "清仓" and True in ds) or (sg == "加仓" and False in ds)      # 信号和仓位方向相反
             nm = t if (info.get(t) or {}).get("name") in (None, "", t) else f"{t} {info[t]['name']}"
             lines.append(f"{'⚠ ' if warn else ''}{'🟢' if sg == '加仓' else '🔴'} {nm}（{who}）：<b>{sg}</b>　庄家 {z:.0f} / 散户 {h_:.0f}")
-        lines += ["", "加仓 = 庄家线上穿散户线（庄家 &lt; 50）｜ 清仓 = 散户线上穿庄家线。只是提示，以 D 规则为准", f'<a href="{SITE}">打开网站</a>']
         if send("\n".join(lines)):
             st["sent"] += [x[5] for x in jg]
 
