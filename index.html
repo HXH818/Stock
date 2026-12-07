@@ -905,12 +905,23 @@ function drawBBI(d){
   if (P.length > 2) { P[0].setStretchFactor(3); P[1].setStretchFactor(1); P[2].setStretchFactor(1); }   // 三个窗格：主图 3 : MACD 1 : 机构控盘 1
   else P[1].setHeight(170);
   lwChart.timeScale().setVisibleLogicalRange({from: n - 130, to: n + 2});
-  const c = d.c[n-1], b = bbi[n-1], up = c > b;
-  const when = typeof T[n-1] === "number" ? new Date(T[n-1] * 1000).toISOString().slice(0, 16).replace("T", " ") + " 美东" : T[n-1];
+  // 标题栏：平时显示最新一根；鼠标移到哪根 K 线（iPad 上手指点一下），就显示那一根的日期 / 时间和收盘、BBI
+  const W7 = "日一二三四五六";
+  const info = i => {
+    const c = d.c[i], b = bbi[i], up = b != null && c > b, t = T[i];
+    const dt = typeof t === "number" ? new Date(t * 1000) : new Date(t + "T00:00:00Z");
+    const when = typeof t === "number" ? new Date(t * 1000).toISOString().slice(5, 10) + ` 周${W7[dt.getUTCDay()]} ` + new Date(t * 1000).toISOString().slice(11, 16)   // 4H：12-04 周五 12:00（美东）
+                                       : `${t} 周${W7[dt.getUTCDay()]}`;
+    $("bcInfo").innerHTML = d.nobbi || b == null ? `${d.name}　收盘 ${c}　（${when}）`
+      : `${d.name}　收盘 ${c}　BBI ${b.toFixed(2)}　<b class="${up ? "bull" : "bear"}" style="font-size:14px">${up ? "偏多" : "偏空"} ${((c / b - 1) * 100).toFixed(2)}%</b>　（${when}）`;
+  };
   $("bcT").textContent = d.t;
   $("bcLegBBI").style.display = d.nobbi ? "none" : "";
-  $("bcInfo").innerHTML = d.nobbi ? `${d.name}　收盘 ${c}　（${when}）`
-    : `${d.name}　收盘 ${c}　BBI ${b.toFixed(2)}　<b class="${up ? "bull" : "bear"}" style="font-size:14px">${up ? "偏多" : "偏空"} ${((c / b - 1) * 100).toFixed(2)}%</b>　（${when}）`;
+  info(n - 1);
+  const idx = new Map(T.map((t, i) => [typeof t === "number" ? t : String(t), i]));
+  lwChart.subscribeCrosshairMove(p => {
+    const k = p && p.time != null ? (typeof p.time === "object" ? `${p.time.year}-${String(p.time.month).padStart(2, "0")}-${String(p.time.day).padStart(2, "0")}` : p.time) : null;
+    info(k != null && idx.has(k) ? idx.get(k) : n - 1); });
   const TVMAP = {ES:"CME_MINI:ES1!", NQ:"CME_MINI:NQ1!", VIX:"TVC:VIX"};   // 期货和 VIX 在 TradingView 上的代码
   $("bcTV").onclick = () => setSymbol(TVMAP[d.t] || d.t);
 }
