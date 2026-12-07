@@ -846,7 +846,14 @@ function drawBBI(d){
   lwChart = L.createChart($("bc"), {autoSize:true,
     layout:{background:{color:"#ffffff"}, textColor:"#333", panes:{separatorColor:"#e5e7eb"}},
     grid:{vertLines:{color:"#f3f4f6"}, horzLines:{color:"#f3f4f6"}},
-    rightPriceScale:{borderColor:"#e5e7eb"}, timeScale:{borderColor:"#e5e7eb", timeVisible: !!d.intraday}});
+    rightPriceScale:{borderColor:"#e5e7eb"}, timeScale:{borderColor:"#e5e7eb", timeVisible: !!d.intraday},
+    // 鼠标移到 K 线上时，底部显示的时间：日线“2026-12-04 周五”，4H“2026-12-04 周五 12:00”（美东时间）
+    localization:{timeFormatter: t => {
+      const W = "日一二三四五六", z = n => String(n).padStart(2, "0");
+      if (typeof t === "number") { const x = new Date(t * 1000);
+        return `${x.getUTCFullYear()}-${z(x.getUTCMonth() + 1)}-${z(x.getUTCDate())} 周${W[x.getUTCDay()]} ${z(x.getUTCHours())}:${z(x.getUTCMinutes())}`; }
+      const y = typeof t === "string" ? t.split("-").map(Number) : [t.year, t.month, t.day], x = new Date(Date.UTC(y[0], y[1] - 1, y[2]));
+      return `${y[0]}-${z(y[1])}-${z(y[2])} 周${W[x.getUTCDay()]}`; }}});
   const T = d.d;
   const candles = lwChart.addSeries(L.CandlestickSeries, {upColor:"#089981", downColor:"#f23645", borderVisible:false, wickUpColor:"#089981", wickDownColor:"#f23645"});
   if (haOn) {   // 平均K线：收 = (开+高+低+收)/4，开 = (前一根平均开 + 前一根平均收)/2，高 / 低 取三者最大 / 最小
