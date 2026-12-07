@@ -833,7 +833,7 @@ function showFrame(d, tf){   // 有多个周期（ES/NQ：日线 / 4H）时显�
   $("bcTF").innerHTML = (d.frames ? Object.keys(d.frames).map(k =>
     `<button class="tfbtn${k === tf ? " on" : ""}">${k}</button>`).join(" ") + " " : "")
     + `<button class="tfbtn${haOn ? " on" : ""}" data-ha="1" title="平均K线（Heikin-Ashi）：BBI、MACD 和收盘价仍按真实价格计算">平均K线</button>`
-    + ` <button class="tfbtn${jgOn ? " on" : ""}" data-jg="1" title="机构控盘：庄家线（红）上穿散户线（蓝）= 加仓，散户线上穿庄家线 = 清仓">机构控盘</button>`;
+    + ` <button class="tfbtn${jgOn ? " on" : ""}" data-jg="1" title="机构控盘：庄家线（蓝，对应 MACD 的 DIF）上穿散户线（粉，对应 DEA）= 加仓，散户线上穿庄家线 = 清仓">机构控盘</button>`;
   $("bcTF").querySelectorAll("button").forEach(b => b.onclick = () => {
     if (b.dataset.ha) { haOn = !haOn; try { localStorage.setItem("ha", haOn ? "1" : "0"); } catch(e){} showFrame(d, tf); }
     else if (b.dataset.jg) { jgOn = !jgOn; try { localStorage.setItem("jg", jgOn ? "1" : "0"); } catch(e){} showFrame(d, tf); }
@@ -878,14 +878,20 @@ function drawBBI(d){
   });
   if (mk.length && L.createSeriesMarkers) L.createSeriesMarkers(difS, mk.sort((a, b) => (a.time > b.time) - (a.time < b.time)));
   if (jgOn && n > 60) {   // 机构控盘副图：散户线（蓝）、庄家线（红）、20 / 50 / 80 参考线，加仓 / 清仓标记
-    const J = jgCalc(d), ln = {lineWidth:2, priceLineVisible:false, lastValueVisible:true, crosshairMarkerVisible:false};
-    const sh = lwChart.addSeries(L.LineSeries, {...ln, color:"#2962ff", title:"散户"}, 2), zs = lwChart.addSeries(L.LineSeries, {...ln, color:"#f23645", title:"庄家"}, 2);
+    // 颜色和 MACD 对应：庄家线 = DIF 的蓝色，散户线 = DEA 的粉色（庄家上穿散户 ≈ 金叉）；纵轴固定 0–100
+    // 纵轴只标 0 / 20 / 50 / 80 / 100：其余整数刻度（25、75 等）不写数字，线的最新值照常显示
+    const KEEP = [0, 20, 50, 80, 100], fmt = v => Math.abs(v - Math.round(v)) < 1e-9 && !KEEP.includes(Math.round(v)) ? "" : (KEEP.includes(v) ? String(v) : v.toFixed(2));
+    const J = jgCalc(d), ln = {lineWidth:2, priceLineVisible:false, lastValueVisible:true, crosshairMarkerVisible:false,
+      priceFormat:{type:"custom", minMove:0.01, formatter:fmt},
+      autoscaleInfoProvider: () => ({priceRange:{minValue:0, maxValue:100}, margins:{above:4, below:4}})};
+    const sh = lwChart.addSeries(L.LineSeries, {...ln, color:"#e91e63", title:"散户"}, 2), zs = lwChart.addSeries(L.LineSeries, {...ln, color:"#2962ff", title:"庄家"}, 2);
+    zs.priceScale().applyOptions({scaleMargins:{top:0.06, bottom:0.06}});   // 默认上面留 20% 空白，会让刻度显示到 120 多
     sh.setData(T.map((t, i) => J.sanhu[i] == null ? {time:t} : {time:t, value:J.sanhu[i]}));
     zs.setData(T.map((t, i) => J.zj[i] == null ? {time:t} : {time:t, value:J.zj[i]}));
-    [[80, "#f59e0b"], [50, "#9ca3af"], [20, "#f59e0b"]].forEach(([p, c]) => zs.createPriceLine({price:p, color:c, lineWidth:1, lineStyle:2, axisLabelVisible:false}));
-    const jm = J.add.map(i => ({time:T[i], position:"belowBar", color:"#f23645", shape:"arrowUp", text:"加仓"}))
-      .concat(J.clr.map(i => ({time:T[i], position:"aboveBar", color:"#0891b2", shape:"arrowDown", text:"清仓"})));
-    if (jm.length && L.createSeriesMarkers) L.createSeriesMarkers(zs, jm.sort((a, b) => (a.time > b.time) - (a.time < b.time)));
+    [[80, "#f59e0b"], [50, "#9ca3af"], [20, "#f59e0b"]].forEach(([p, c]) => zs.createPriceLine({price:p, color:c, lineWidth:1, lineStyle:2, axisLabelVisible:true}));
+    const jm = J.add.map(i => ({time:T[i], position:"belowBar", color:"#089981", shape:"arrowUp", text:"加仓"}))
+      .concat(J.clr.map(i => ({time:T[i], position:"aboveBar", color:"#f23645", shape:"arrowDown", text:"清仓"})));
+    if (jm.length && L.createSeriesMarkers) L.createSeriesMarkers(zs, jm.sort((a, b) => (a.time > b.time) - (a.time < b.time)), {autoScale:false});   // 标记不撑大纵轴
   }
   $("bc").style.minHeight = jgOn ? "780px" : "";
   const P = lwChart.panes();

@@ -319,10 +319,12 @@ def main():
         if send("\n".join(lines)):
             st["sent"] += [f"h4|{t}|{r['end']}" for t, r, *_ in held + other]
 
-    # 机构控盘 4H 提醒：持仓和关注；只看已走完的 4H K 线，2 小时内刚走完的那根出现 加仓 / 清仓 就推送；同一根只推一次
+    # 机构控盘 4H 提醒：持仓、关注、行业板块、热点赛道；只看已走完的 4H K 线，2 小时内刚走完的那根出现 加仓 / 清仓 就推送；同一根只推一次
     jg = []
     naive = now.tz_localize(None)
-    for t in list(dirs) + sorted(watch - set(dirs)):
+    grp = {x["ticker"]: "板块" for x in d.get("sectors", [])}
+    grp.update({x["ticker"]: "赛道" for x in d.get("themes", [])})
+    for t in list(dict.fromkeys(list(dirs) + sorted(watch) + list(grp))):
         c = load(f"charts/{t}.json") or {}
         f = (c.get("frames") or {}).get("4H")
         if not f or len(f.get("c", [])) < 60: continue
@@ -337,10 +339,10 @@ def main():
         lines = [f"<b>⏱ 机构控盘 4H 提醒</b>（{(jg[0][4] + pd.Timedelta(hours=4)).strftime('%m-%d %H:%M')} 收的这根 4H）"]
         for t, sg, z, h_, _, _ in jg:
             ds = dirs.get(t, set())
-            who = ("多空都有" if len(ds) > 1 else "做多" if True in ds else "做空") if ds else "关注"
+            who = ("多空都有" if len(ds) > 1 else "做多" if True in ds else "做空") if ds else "关注" if t in watch else grp.get(t, "")
             warn = (sg == "清仓" and True in ds) or (sg == "加仓" and False in ds)      # 信号和仓位方向相反
             nm = t if (info.get(t) or {}).get("name") in (None, "", t) else f"{t} {info[t]['name']}"
-            lines.append(f"{'⚠ ' if warn else ''}{'🔴' if sg == '加仓' else '🔵'} {nm}（{who}）：<b>{sg}</b>　庄家 {z:.0f} / 散户 {h_:.0f}")
+            lines.append(f"{'⚠ ' if warn else ''}{'🟢' if sg == '加仓' else '🔴'} {nm}（{who}）：<b>{sg}</b>　庄家 {z:.0f} / 散户 {h_:.0f}")
         lines += ["", "加仓 = 庄家线上穿散户线（庄家 &lt; 50）｜ 清仓 = 散户线上穿庄家线。只是提示，以 D 规则为准", f'<a href="{SITE}">打开网站</a>']
         if send("\n".join(lines)):
             st["sent"] += [x[5] for x in jg]
@@ -361,7 +363,7 @@ def main():
             who = ("多空都有" if len(ds) > 1 else "做多" if True in ds else "做空") if ds else "关注"
             warn = ds and ((r["bottom"] and False in ds) or (not r["bottom"] and True in ds))   # 背离方向和仓位方向相反
             nm = r["t"] if r["name"] in ("", r["t"]) else f"{r['t']} {r['name']}"
-            lines.append(f"{'⚠ ' if warn else ''}{nm}（{who}）：{r['tf']} <b>{'底背离' if r['bottom'] else '顶背离'}</b>，"
+            lines.append(f"{'⚠ ' if warn else ''}{nm}（{who}）：{r['tf']} <b>{'底背离' if r['bottom'] else '顶背离'}</b>，" +
                          (f"今天{'收阳线' if r['bottom'] else '收阴线'}提示（还没{'金叉' if r['bottom'] else '死叉'}）" if r.get("kline") else f"{r['date'][5:]} 确认") +
                          f"｜{'低点' if r['bottom'] else '高点'} {r['p1'][1]} → {r['p2'][1]}")
         lines += ["", "底背离 = 价格创新低但 MACD 没有（跌势减弱）；顶背离 = 价格创新高但 MACD 没有（涨势减弱）。只是提示，不是买卖信号",
