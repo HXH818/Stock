@@ -797,7 +797,27 @@ function macdDiv(d, dif, dea, S){
   }
   return out;
 }
-/* 自绘图表：K 线 + BBI（主图），MACD（副图） */
+/* 机构控盘（来自 TradingView 指标“美股机构控盘”）：
+   散户线 = 100 × (M 日最高 − 收盘) ÷ (M 日最高 − M 日最低)，M = 55
+   庄家线 = EMA6(J)，J = 3K − 2D，K = SMA3(RSV)，D = SMA3(K)，RSV = (收盘 − N 日最低) ÷ (N 日最高 − N 日最低) × 100，N = 34
+   加仓 = 庄家线上穿散户线，且庄家线 < 50（过滤）；清仓 = 散户线上穿庄家线 */
+function jgCalc(d, N = 34, M = 55, lvl = 50){
+  const n = d.c.length, hh = (k, i) => Math.max(...d.h.slice(i - k + 1, i + 1)), ll = (k, i) => Math.min(...d.l.slice(i - k + 1, i + 1));
+  const sanhu = d.c.map((c, i) => { if (i < M - 1) return null; const H = hh(M, i), r = H - ll(M, i); return r ? 100 * (H - c) / r : 50; });
+  const rsv = d.c.map((c, i) => { if (i < N - 1) return null; const Lo = ll(N, i), r = hh(N, i) - Lo; return r ? (c - Lo) / r * 100 : 50; });
+  const sma = (a, k) => a.map((_, i) => { const w = a.slice(Math.max(0, i - k + 1), i + 1); return w.length < k || w.some(x => x == null) ? null : w.reduce((s, x) => s + x, 0) / k; });
+  const K = sma(rsv, 3), D = sma(K, 3), J = K.map((k, i) => k == null || D[i] == null ? null : 3 * k - 2 * D[i]);
+  // EMA6 与 TradingView 一致：第一个值用前 6 个 J 的平均（SMA），之后 e = J × 2/7 + e × 5/7
+  const J6 = sma(J, 6); let e = null; const zj = J.map((x, i) => x == null ? null : e == null ? (J6[i] == null ? null : (e = J6[i])) : (e = x * 2 / 7 + e * 5 / 7));
+  const add = [], clr = [];
+  for (let i = 1; i < n; i++) {
+    if ([zj[i], zj[i-1], sanhu[i], sanhu[i-1]].some(x => x == null)) continue;
+    if (zj[i] > sanhu[i] && zj[i-1] <= sanhu[i-1] && zj[i] < lvl) add.push(i);
+    if (sanhu[i] > zj[i] && sanhu[i-1] <= zj[i-1]) clr.push(i);
+  }
+  return {sanhu, zj, add, clr};
+}
+/* 自绘图表：K 线 + BBI（主图），MACD（副图），机构控盘（第二副图，可开关） */
 const smaA = (a, n) => a.map((_, i) => i < n - 1 ? null : a.slice(i - n + 1, i + 1).reduce((s, x) => s + x, 0) / n);
 function emaA(a, n){ const k = 2 / (n + 1); let e = a[0]; return a.map((x, i) => (e = i ? x * k + e * (1 - k) : x)); }
 let lwChart = null, chartLines = null;   // chartLines：持仓页打开图表时要画的买入价/止损/止盈线
@@ -808,12 +828,15 @@ function openChart(t){
     .catch(() => setSymbol(t));
 }
 let haOn; try { haOn = localStorage.getItem("ha") === "1"; } catch(e){ haOn = false; }   // 平均K线（Heikin-Ashi）开关，记住上次的选择
+let jgOn; try { jgOn = localStorage.getItem("jg") === "1"; } catch(e){ jgOn = false; }   // “机构控盘”副图开关
 function showFrame(d, tf){   // 有多个周期（ES/NQ：日线 / 4H）时显示切换按钮；最后一个是“平均K线”开关
   $("bcTF").innerHTML = (d.frames ? Object.keys(d.frames).map(k =>
     `<button class="tfbtn${k === tf ? " on" : ""}">${k}</button>`).join(" ") + " " : "")
-    + `<button class="tfbtn${haOn ? " on" : ""}" data-ha="1" title="平均K线（Heikin-Ashi）：BBI、MACD 和收盘价仍按真实价格计算">平均K线</button>`;
+    + `<button class="tfbtn${haOn ? " on" : ""}" data-ha="1" title="平均K线（Heikin-Ashi）：BBI、MACD 和收盘价仍按真实价格计算">平均K线</button>`
+    + ` <button class="tfbtn${jgOn ? " on" : ""}" data-jg="1" title="机构控盘：庄家线（红）上穿散户线（蓝）= 加仓，散户线上穿庄家线 = 清仓">机构控盘</button>`;
   $("bcTF").querySelectorAll("button").forEach(b => b.onclick = () => {
     if (b.dataset.ha) { haOn = !haOn; try { localStorage.setItem("ha", haOn ? "1" : "0"); } catch(e){} showFrame(d, tf); }
+    else if (b.dataset.jg) { jgOn = !jgOn; try { localStorage.setItem("jg", jgOn ? "1" : "0"); } catch(e){} showFrame(d, tf); }
     else showFrame(d, b.textContent); });
   drawBBI(d.frames ? {...d, ...d.frames[tf], intraday: tf !== "日线"} : d);
 }
@@ -854,7 +877,20 @@ function drawBBI(d){
     mk.push({time:T[x.b], position: x.bottom ? "belowBar" : "aboveBar", color:col, shape: x.bottom ? "arrowUp" : "arrowDown", text: x.bottom ? "底背离" : "顶背离"});
   });
   if (mk.length && L.createSeriesMarkers) L.createSeriesMarkers(difS, mk.sort((a, b) => (a.time > b.time) - (a.time < b.time)));
-  lwChart.panes()[1].setHeight(170);
+  if (jgOn && n > 60) {   // 机构控盘副图：散户线（蓝）、庄家线（红）、20 / 50 / 80 参考线，加仓 / 清仓标记
+    const J = jgCalc(d), ln = {lineWidth:2, priceLineVisible:false, lastValueVisible:true, crosshairMarkerVisible:false};
+    const sh = lwChart.addSeries(L.LineSeries, {...ln, color:"#2962ff", title:"散户"}, 2), zs = lwChart.addSeries(L.LineSeries, {...ln, color:"#f23645", title:"庄家"}, 2);
+    sh.setData(T.map((t, i) => J.sanhu[i] == null ? {time:t} : {time:t, value:J.sanhu[i]}));
+    zs.setData(T.map((t, i) => J.zj[i] == null ? {time:t} : {time:t, value:J.zj[i]}));
+    [[80, "#f59e0b"], [50, "#9ca3af"], [20, "#f59e0b"]].forEach(([p, c]) => zs.createPriceLine({price:p, color:c, lineWidth:1, lineStyle:2, axisLabelVisible:false}));
+    const jm = J.add.map(i => ({time:T[i], position:"belowBar", color:"#f23645", shape:"arrowUp", text:"加仓"}))
+      .concat(J.clr.map(i => ({time:T[i], position:"aboveBar", color:"#0891b2", shape:"arrowDown", text:"清仓"})));
+    if (jm.length && L.createSeriesMarkers) L.createSeriesMarkers(zs, jm.sort((a, b) => (a.time > b.time) - (a.time < b.time)));
+  }
+  $("bc").style.minHeight = jgOn ? "780px" : "";
+  const P = lwChart.panes();
+  if (P.length > 2) { P[0].setStretchFactor(3); P[1].setStretchFactor(1); P[2].setStretchFactor(1); }   // 三个窗格：主图 3 : MACD 1 : 机构控盘 1
+  else P[1].setHeight(170);
   lwChart.timeScale().setVisibleLogicalRange({from: n - 130, to: n + 2});
   const c = d.c[n-1], b = bbi[n-1], up = c > b;
   const when = typeof T[n-1] === "number" ? new Date(T[n-1] * 1000).toISOString().slice(0, 16).replace("T", " ") + " 美东" : T[n-1];
