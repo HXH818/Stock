@@ -56,6 +56,42 @@ def chart(t):
     if d and d.get("frames"): d = d["frames"]["日线"]
     return d
 
+# ===== 机构控盘（与网页 K 线图的“机构控盘”副图同一公式，N = 34，M = 55，加仓过滤 50） =====
+def jg_calc(f, N=34, M=55, lvl=50):
+    c, h, l = f["c"], f["h"], f["l"]
+    n = len(c)
+    def hl(k, i): return max(h[i - k + 1:i + 1]), min(l[i - k + 1:i + 1])
+    sanhu, rsv = [None] * n, [None] * n
+    for i in range(n):
+        if i >= M - 1:
+            H, L = hl(M, i); sanhu[i] = 100 * (H - c[i]) / (H - L) if H > L else 50.0
+        if i >= N - 1:
+            H, L = hl(N, i); rsv[i] = (c[i] - L) / (H - L) * 100 if H > L else 50.0
+    def sma(a, k):
+        out = [None] * len(a)
+        for i in range(k - 1, len(a)):
+            w = a[i - k + 1:i + 1]
+            if None not in w: out[i] = sum(w) / k
+        return out
+    K = sma(rsv, 3); D = sma(K, 3)
+    J = [None if k is None or d is None else 3 * k - 2 * d for k, d in zip(K, D)]
+    J6, zj, e = sma(J, 6), [None] * n, None
+    for i, x in enumerate(J):
+        if x is None: continue
+        if e is None:
+            if J6[i] is None: continue
+            e = J6[i]
+        else:
+            e = x * 2 / 7 + e * 5 / 7
+        zj[i] = e
+    sig = [None] * n
+    for i in range(1, n):
+        a, b, a0, b0 = zj[i], sanhu[i], zj[i - 1], sanhu[i - 1]
+        if None in (a, b, a0, b0): continue
+        if a > b and a0 <= b0 and a < lvl: sig[i] = "加仓"
+        elif b > a and b0 <= a0: sig[i] = "清仓"
+    return sig, zj, sanhu
+
 # ===== 期权：与网页规则一致 =====
 OT = {"C": ("看涨期权", True, True, 1), "P": ("看跌期权", False, True, 1),
       "BC": ("牛市看涨价差", True, True, 2), "BP": ("熊市看跌价差", False, True, 2),
@@ -282,6 +318,32 @@ def main():
         lines += ["", f'<a href="{SITE}">打开网站</a>']
         if send("\n".join(lines)):
             st["sent"] += [f"h4|{t}|{r['end']}" for t, r, *_ in held + other]
+
+    # 机构控盘 4H 提醒：持仓和关注；只看已走完的 4H K 线，2 小时内刚走完的那根出现 加仓 / 清仓 就推送；同一根只推一次
+    jg = []
+    naive = now.tz_localize(None)
+    for t in list(dirs) + sorted(watch - set(dirs)):
+        c = load(f"charts/{t}.json") or {}
+        f = (c.get("frames") or {}).get("4H")
+        if not f or len(f.get("c", [])) < 60: continue
+        start = [pd.Timestamp(x, unit="s") for x in f["d"]]          # 每根 4H 的开始时间（美东）
+        k = max((i for i, x in enumerate(start) if x + pd.Timedelta(hours=4) <= naive), default=None)
+        if k is None or (naive - start[k] - pd.Timedelta(hours=4)).total_seconds() > 2 * 3600: continue
+        sig, zj, sh = jg_calc({x: f[x][:k + 1] for x in ("c", "h", "l")})
+        key = hashlib.sha256(f"jg|{t}|{f['d'][k]}".encode()).hexdigest()[:16]   # 只存哈希，不在公开仓库里留下代码
+        if sig[k] and key not in st["sent"]:
+            jg.append((t, sig[k], zj[k], sh[k], start[k], key))
+    if jg:
+        lines = [f"<b>⏱ 机构控盘 4H 提醒</b>（{(jg[0][4] + pd.Timedelta(hours=4)).strftime('%m-%d %H:%M')} 收的这根 4H）"]
+        for t, sg, z, h_, _, _ in jg:
+            ds = dirs.get(t, set())
+            who = ("多空都有" if len(ds) > 1 else "做多" if True in ds else "做空") if ds else "关注"
+            warn = (sg == "清仓" and True in ds) or (sg == "加仓" and False in ds)      # 信号和仓位方向相反
+            nm = t if (info.get(t) or {}).get("name") in (None, "", t) else f"{t} {info[t]['name']}"
+            lines.append(f"{'⚠ ' if warn else ''}{'🔴' if sg == '加仓' else '🔵'} {nm}（{who}）：<b>{sg}</b>　庄家 {z:.0f} / 散户 {h_:.0f}")
+        lines += ["", "加仓 = 庄家线上穿散户线（庄家 &lt; 50）｜ 清仓 = 散户线上穿庄家线。只是提示，以 D 规则为准", f'<a href="{SITE}">打开网站</a>']
+        if send("\n".join(lines)):
+            st["sent"] += [x[5] for x in jg]
 
     # MACD 背离提醒：只看持仓和关注；已确认的（确认那根 K 线已收完）才发；同一条只发一次
     #   记录跨天保存（只存哈希，不在公开仓库里留下代码），最多保留最近 500 条
