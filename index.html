@@ -1195,6 +1195,12 @@ function moneyTag(o, spot){
   const c = good ? "#26a69a" : "#ef5350";
   return `<sup style="color:${c};font-size:11px;margin-left:3px;font-weight:600">${txt}</sup>`;
 }
+// 价内 / 价外的小字和策略最后一条腿连在一起，不单独掉到下一行（如“买$27Put 价内”）
+function glue(st, tag){
+  if (!tag) return st;
+  const i = Math.max(st.lastIndexOf("/"), st.lastIndexOf("："));
+  return i < 0 ? `<span style="white-space:nowrap">${st}${tag}</span>` : st.slice(0, i + 1) + `<span style="white-space:nowrap">${st.slice(i + 1)}${tag}</span>`;
+}
 // 日线平均K线（Heikin-Ashi）现在的状态：绿 / 红、已连续几天（和价格背离页面一样）
 function haNow(d){
   if (!d || !d.c || d.c.length < 2) return "—";
@@ -1223,7 +1229,7 @@ function optTable(rows){
     const spot = (g.find(r => r.a && r.a.spot) || {}).a?.spot || (und ? und.c[und.c.length - 1] : null);
     const tCell = first ? `<td${rs}><a onclick="openChart('${o.t}')">${o.t}</a></td>` : "";
     const sCell = first ? `<td${rs}>${spot ? usd1(spot) : "—"}</td><td${rs}>${bbiCell(und ? bbiStat(und.c) : null, "天", false)}</td><td${rs}>${haNow(und)}</td><td${rs}>${macdNow(und && und.c)}</td>` : "";
-    const head5 = `${tCell}<td class="ost" style="text-align:left">${st}${moneyTag(o, spot)}</td><td>${o.exp}</td><td>${a ? a.dte : dteOf(o.exp)}</td>
+    const head5 = `${tCell}<td class="ost" style="text-align:left">${glue(st, moneyTag(o, spot))}</td><td>${o.exp}</td><td>${a ? a.dte : dteOf(o.exp)}</td>
       <td>${o.qty}</td><td>${usd0(o.price * 100)} ${T.debit ? "付" : "收"}</td>`;   // 每张金额 = 每股 × 100
     const btn = `<button class="mini" onclick="sellOpt(${i}, ${a ? a.val.toFixed(2) : o.price})">平仓</button><button class="mini" style="color:#999" onclick="delOpt(${i})">删除</button>`;
     if (!a) return `<tr>${head5}<td colspan="4" class="note" style="margin:0">报价生成中…（约 1–2 分钟后刷新）</td>${sCell}<td></td><td>${btn}</td></tr>`;
@@ -1458,7 +1464,9 @@ function importHold(inp){
     if (!Array.isArray(j.holdings)) throw 0;
     if (!confirm(`导入 ${j.holdings.length} 笔多仓、${(j.shorts || []).length} 笔空仓、${(j.opts || []).length} 笔期权、${(j.history || []).length} 笔交易历史，会覆盖本机现有记录，继续？`)) return;
     opts = mergeOpts(j.opts || []); LS.set("opts", opts);
-    setBook("S", mergeHolds(j.shorts || [])); holds = mergeHolds(j.holdings); hist = j.history || []; LS.set("holdings", holds); LS.set("history", hist); if (j.notes) LS.set("notes", j.notes); loadHold();
+    setBook("S", mergeHolds(j.shorts || [])); holds = mergeHolds(j.holdings); hist = j.history || []; LS.set("holdings", holds); LS.set("history", hist); if (j.notes) LS.set("notes", j.notes);
+    if (Array.isArray(j.watch) && j.watch.length) { watch = [...new Set([...watch, ...j.watch])]; save(); renderWatch(); }   // 从 GitHub 恢复的备份里带着关注列表
+    loadHold();
   }).catch(() => alert("文件格式不对")); inp.value = "";
 }
 
