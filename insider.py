@@ -19,7 +19,7 @@ import requests
 import yfinance as yf
 from earnings import load, tracked, growth_list, us_list, BIG, TZ
 
-VER = 13                                                      # 输出格式版本：改了就重新生成 insider.json
+VER = 14                                                      # 输出格式版本：改了就重新生成 insider.json
 CACHE_VER = 2                                                # 缓存版本：改了才重新下载 90 天的申报
 DAYS = 90
 MIN_VALUE, MIN_PCT, MIN_PCT_VALUE = 1e6, 0.10, 1e5
@@ -291,20 +291,9 @@ def main():
         big.append({**rs[0], "who": f"{len(rs)} 位{pos.pop() if len(pos) == 1 else '内部人'}", "group": len(rs),
                     "members": [r["who"] for r in rs], "value": sum(r["value"] for r in rs), "pct": None, "new": False,
                     "indirect": sorted({x for r in rs for x in r["indirect"]}), "plan": any(r["plan"] for r in rs)})
-    agg = {}                                                 # 同一个人在同一家公司多次买入 → 合并成一行（最近日期、总股数、均价、总金额）
-    for r in sorted(big, key=lambda r: r["date"]):
-        k = (r["t"], r["who"]) if not r.get("group") else id(r)
-        one = {x: r.get(x) for x in ("date", "shares", "price", "value", "url", "filed")}   # 每一次买入的明细（网页上点“N 次”展开）
-        if k not in agg: agg[k] = dict(r, times=1, first=r["date"], hist=[one]); continue
-        a = agg[k]
-        a["hist"].append(one)
-        base = a["shares"] / a["pct"] if a["pct"] else None  # 第一次买入前的持股
-        a.update({"date": r["date"], "url": r["url"], "filed": r.get("filed"), "times": a["times"] + 1,
-                  "shares": a["shares"] + r["shares"], "value": a["value"] + r["value"],
-                  "indirect": sorted(set(a["indirect"]) | set(r["indirect"])), "plan": a["plan"] or r["plan"]})
-        a["price"] = round(a["value"] / a["shares"], 2)
-        a["pct"] = round(a["shares"] / base, 4) if base else None
-    big = list(agg.values())
+    # 每一笔买入单独列（不再把同一人的多次买入合并）；买后总持股 = 这份申报里各个账户（直接 + 间接）买后持股之和
+    for r in big:
+        r["hold"] = None if r.get("group") else (round(r["shares"] / r["pct"] + r["shares"]) if r.get("pct") else (r["shares"] if r.get("new") else None))
     people = {}                                              # 集体：不同内部人主动买入（统一购买不算）
     for r in big:
         if not r.get("group"): people.setdefault(r["t"], set()).add(r["who"])
