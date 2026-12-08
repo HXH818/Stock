@@ -19,7 +19,7 @@ import requests
 import yfinance as yf
 from earnings import load, tracked, growth_list, us_list, BIG, TZ
 
-VER = 12                                                      # 输出格式版本：改了就重新生成 insider.json
+VER = 13                                                      # 输出格式版本：改了就重新生成 insider.json
 CACHE_VER = 2                                                # 缓存版本：改了才重新下载 90 天的申报
 DAYS = 90
 MIN_VALUE, MIN_PCT, MIN_PCT_VALUE = 1e6, 0.10, 1e5
@@ -294,8 +294,10 @@ def main():
     agg = {}                                                 # 同一个人在同一家公司多次买入 → 合并成一行（最近日期、总股数、均价、总金额）
     for r in sorted(big, key=lambda r: r["date"]):
         k = (r["t"], r["who"]) if not r.get("group") else id(r)
-        if k not in agg: agg[k] = dict(r, times=1, first=r["date"]); continue
+        one = {x: r.get(x) for x in ("date", "shares", "price", "value", "url", "filed")}   # 每一次买入的明细（网页上点“N 次”展开）
+        if k not in agg: agg[k] = dict(r, times=1, first=r["date"], hist=[one]); continue
         a = agg[k]
+        a["hist"].append(one)
         base = a["shares"] / a["pct"] if a["pct"] else None  # 第一次买入前的持股
         a.update({"date": r["date"], "url": r["url"], "filed": r.get("filed"), "times": a["times"] + 1,
                   "shares": a["shares"] + r["shares"], "value": a["value"] + r["value"],
