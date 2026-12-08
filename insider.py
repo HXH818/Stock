@@ -9,7 +9,8 @@
 #   集体：同一家公司 90 天内 ≥ 2 位内部人买入（每笔 ≥ 1 万美元）
 #   另外：90 天内 ≥ 3 位内部人买入的公司，每笔都列出来，金额小也列（多人同时出手本身就是信号）
 #   SEC 要求请求里带联系方式：GitHub Secret SEC_EMAIL；每秒最多 10 个请求
-#   由 bbi.py 调用，每天凌晨 3 点以后运行一次
+#   由 bbi.py 调用：每天凌晨 3 点以后读一遍前一天的完整目录；
+#   另外工作日 6:00–22:30（SEC 收申报的时间）每次运行都读 SEC“最新申报”列表，当天刚交的 Form 4 半小时内就能出现
 import json, os, re, time
 import xml.etree.ElementTree as ET
 import pandas as pd
@@ -97,13 +98,40 @@ def parse(txt, url):
             "value": round(value), "pct": round(sh / before, 4) if before > 0 else None, "new": before <= 0,
             "indirect": sorted(ind), "plan": plan, "url": url}
 
+LIVE_URL = "https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=4&company=&dateb=&owner=include&count=100&output=atom&start={}"
+
+def live_filings(cik, seen):
+    """SEC“最新申报”列表（从新到旧，每页 100 条）：找出范围内公司（发行方）新交的 Form 4，返回 [(发行方 CIK, 申报号, 提交时间)]。
+       读到上次读过的时间就停；最多读 10 页"""
+    ns = {"a": "http://www.w3.org/2005/Atom"}
+    out, newest = [], seen
+    for page in range(10):
+        xml = get(LIVE_URL.format(page * 100))
+        if not xml: break
+        es = ET.fromstring(xml).findall("a:entry", ns)
+        if not es: break
+        stop = False
+        for e in es:
+            upd = (e.findtext("a:updated", "", ns) or "")[:19]
+            if seen and upd and upd <= seen: stop = True; break
+            newest = max(newest or "", upd)
+            title = e.findtext("a:title", "", ns) or ""
+            m = re.search(r"^4 - .*\((\d{10})\) \(Issuer\)", title)
+            href = (e.find("a:link", ns).get("href") if e.find("a:link", ns) is not None else "") or ""
+            a = re.search(r"/(\d{10}-\d{2}-\d{6})-index\.htm", href)
+            if m and a and str(int(m.group(1))) in cik:
+                out.append((str(int(m.group(1))), a.group(1), upd))
+        if stop: break
+    return out, newest
+
 def main():
     now = pd.Timestamp.now(tz=TZ)
     today = now.strftime("%Y-%m-%d")
     prev = load("insider.json", {})
     pc = load("insider_cache.json", {})
     pending = bool(pc.get("backfills") or pc.get("backfill"))   # 新加的公司还没补完：每次运行都接着补
-    if prev and prev.get("ver") == VER and not pending and (prev.get("run_date") == today or now.hour < 3):
+    live = now.weekday() < 5 and 6 * 60 <= now.hour * 60 + now.minute <= 22 * 60 + 30   # SEC 收申报的时间：每次都看最新申报
+    if prev and prev.get("ver") == VER and not pending and not live and (prev.get("run_date") == today or now.hour < 3):
         print("内部交易：这次不需要更新"); return
     email = os.environ.get("SEC_EMAIL", "").strip()
     if not email:
@@ -168,18 +196,25 @@ def main():
     window = list(pd.bdate_range(start, end, freq="C", holidays=hol))
     todo = [d for d in window if d.strftime("%Y-%m-%d") not in done or any(d.strftime("%Y-%m-%d") not in g["days"] for g in groups)]
     todo.sort(key=lambda d: d.strftime("%Y-%m-%d") in done)  # 先读新日期（所有公司），再补读老日期（新公司）
-    t0, n_files, n_days = time.time(), 0, 0
+    t0, n_files, n_days, missing = time.time(), 0, 0, []
     for d in todo:
         if time.time() - t0 > TIME_LIMIT:
             print("内部交易：这次下载时间到了，剩下的下次接着补"); break
         ds, key = d.strftime("%Y%m%d"), d.strftime("%Y-%m-%d")
         want = old.union(*[g["ciks"] for g in groups]) if key not in done else \
                set().union(*[g["ciks"] for g in groups if key not in g["days"]])
+        base = f"https://www.sec.gov/Archives/edgar/daily-index/{d.year}/QTR{(d.month - 1) // 3 + 1}/"
         try:
-            idx = get(f"https://www.sec.gov/Archives/edgar/daily-index/{d.year}/QTR{(d.month - 1) // 3 + 1}/form.{ds}.idx")
+            idx = get(base + f"form.{ds}.idx")
+            if idx is None:                                  # form 目录没有时，改读同一天的 master 目录（格式：CIK|公司|表格|日期|文件），转成同样的行
+                m = get(base + f"master.{ds}.idx")
+                if m is not None:
+                    idx = "\n".join(f"{q[2]} x {q[0]} {q[3]} {q[4]}" for q in (l.split("|") for l in m.splitlines()) if len(q) == 5 and q[2] == "4")
         except Exception as e:
-            print("SEC 目录失败:", ds, type(e).__name__); continue
+            print("SEC 目录失败:", ds, type(e).__name__, getattr(getattr(e, "response", None), "status_code", ""))
+            missing.append(key); continue
         if idx is None and d >= now.normalize().tz_localize(None) - pd.Timedelta(days=3):
+            print("SEC 还没发布这天的目录:", ds); missing.append(key)
             continue                                         # 最近几天的目录可能还没发布：下次再读
         for line in (idx or "").splitlines():
             if not line.startswith("4 "): continue              # 只要 Form 4（不含修正版 4/A）
@@ -200,6 +235,25 @@ def main():
         n_days += 1
         done.add(key)
         for g in groups: g["days"].add(key)
+    # 当天刚交的申报：读 SEC“最新申报”列表（每日目录要第二天才有），已经读过的按网址去重
+    seen = c.get("live_seen")
+    if live and time.time() - t0 < TIME_LIMIT:
+        try:
+            lf, seen = live_filings(cik, seen)
+        except Exception as e:
+            print("SEC 最新申报列表失败:", type(e).__name__); lf = []
+        n_live = 0
+        for icik, acc, upd in lf:
+            url = f"https://www.sec.gov/Archives/edgar/data/{icik}/{acc.replace('-', '')}/"
+            if url in have or acc in got: continue
+            got.add(acc)
+            try:
+                r = parse(get(url + acc + ".txt"), ""); n_files += 1
+            except Exception as e:
+                print("Form 4 失败:", acc, type(e).__name__); continue
+            if r and r["icik"] in cik:
+                r.update({"url": url, "t": cik[r["icik"]], "filed": upd[:10]}); rows.append(r); have.add(url); n_live += 1
+        print(f"内部交易：最新申报列表里有 {len(lf)} 份范围内的 Form 4，新增买入 {n_live} 笔")
     for g in groups:
         if all(d.strftime("%Y-%m-%d") in g["days"] for d in window):
             old |= g["ciks"]; g["ciks"] = set()              # 这批补完了：并进老公司
@@ -209,7 +263,7 @@ def main():
     rows = [r for r in rows if r["date"] >= cut]
     keep = (now - pd.Timedelta(days=DAYS + 10)).strftime("%Y-%m-%d")
     with open("insider_cache.json", "w", encoding="utf-8") as f:
-        json.dump({"ver": CACHE_VER, "ciks": sorted(old), "days": sorted(x for x in done if x >= keep),
+        json.dump({"ver": CACHE_VER, "live_seen": seen, "ciks": sorted(old), "days": sorted(x for x in done if x >= keep),
                    "backfills": [{"ciks": sorted(g["ciks"]), "days": sorted(x for x in g["days"] if x >= keep)} for g in groups] or None,
                    "rows": rows}, f, ensure_ascii=False)
 
@@ -252,15 +306,17 @@ def main():
     people = {}                                              # 集体：不同内部人主动买入（统一购买不算）
     for r in big:
         if not r.get("group"): people.setdefault(r["t"], set()).add(r["who"])
-    last = {}
-    for t in {r["t"] for r in big}:
+    last = {}                                                # 现价：当天已经查过的沿用（白天每半小时运行，不必每次都查一遍）
+    if prev.get("run_date") == today and prev.get("ver") == VER:
+        last = {r["t"]: r["last"] for r in prev.get("buys", []) if r.get("last") is not None}
+    for t in {r["t"] for r in big} - set(last):
         try: last[t] = round(float(yf.Ticker(t).fast_info["lastPrice"]), 2)
         except Exception: pass
     for r in big:
         r.update({**names.get(r["t"], {"name": r["t"], "sector": ""}), "cats": cats[r["t"]], "last": last.get(r["t"]),
                   "cluster": len(people.get(r["t"], ())) >= 2})
     big.sort(key=lambda r: (r["date"], r["value"]), reverse=True)
-    out = {"ver": VER, "run_date": today, "pending": len(bf_ciks), "updated": now.strftime("%Y-%m-%d %H:%M") + " 美东", "n": len(cats), "days": DAYS, "buys": big}
+    out = {"ver": VER, "run_date": today, "pending": len(bf_ciks), "missing": sorted(set(missing)), "updated": now.strftime("%Y-%m-%d %H:%M") + " 美东", "n": len(cats), "days": DAYS, "buys": big}
     with open("insider.json", "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False)
     print(f"内部交易完成：检查 {len(cats)} 家（还在补读 {len(bf_ciks)} 家），读 {n_days} 天目录、{n_files} 份申报，列出买入 {len(big)} 笔")
