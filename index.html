@@ -721,10 +721,26 @@ async function loadIns(){
         <td>${r.new ? tag("建仓", "#26a69a", "买入前一股都没有") : r.pct == null ? "—" : r.pct > 1 ? tag(r.pct.toFixed(r.pct >= 10 ? 0 : 1) + " 倍", "#26a69a", "这次买入的股数是他原有持股的 " + r.pct.toFixed(1) + " 倍") : (r.pct * 100).toFixed(r.pct < 0.01 ? 2 : 0) + "%"}</td>
         <td>${r.last ? "$" + r.last.toFixed(2) + (ch == null ? "" : ` <span class="${ch >= 0 ? "bull" : "bear"}">${ch >= 0 ? "+" : ""}${ch.toFixed(1)}%</span>`) : "—"}</td>
         <td>${sub ? "" : r.cats.map(c => `<span class="ecat">${catLabel(c, r.t)}</span>`).join("")}</td>
-        <td>${more > 0 ? `<span class="ecat" style="border-color:#2962ff;color:#2962ff;cursor:pointer" onclick="insToggle('${r.t}', this.closest('tr').querySelector('td a'))" title="点击展开">另 ${more} 人</span>` : ""}${r.times > 1 ? tag(r.times + " 次", "#2962ff", `${r.first} 至 ${r.date} 共买入 ${r.times} 次，已合并：股数、金额为合计，成交价为均价`) : ""}${r.group ? tag("统一购买", "#888", r.group + " 人同一天买入相同股数、相同价格，多半是公司统一安排（如董事费买股），不算主动买入") : ""}${r.indirect.length ? tag("间接", "#888", "通过 " + r.indirect.join("、") + " 持有") : ""}${r.plan ? tag("计划", "#888", "按事先定好的交易计划（10b5-1）买入") : ""}</td></tr>`; };
-  $("insBody").innerHTML = `<div class="breadth">检查 ${d.n} 家 ｜ 最近 ${days} 天 ｜ ${groups.length} 家公司 · ${rs.length} 位内部人买入${d.pending ? ` ｜ <span style="color:#f7a600">还有 ${d.pending} 家在补读过去 90 天的数据，每 30 分钟接着补</span>` : ""}${(d.missing || []).length ? ` ｜ <span style="color:#f7a600">SEC 还没给出 ${d.missing.map(x => x.slice(5)).join("、")} 的申报目录，这几天的买入暂缺</span>` : ""}</div>` + (!rs.length ? '<p class="note">最近没有符合条件的买入。</p>' :
+        <td>${more > 0 ? `<span class="ecat" style="border-color:#2962ff;color:#2962ff;cursor:pointer" onclick="insToggle('${r.t}', this.closest('tr').querySelector('td a'))" title="点击展开">另 ${more} 人</span>` : ""}${r.times > 1 ? `<span class="ecat" style="border-color:#2962ff;color:#2962ff;cursor:pointer" onclick="insHist(this)" title="${r.first} 至 ${r.date} 共买入 ${r.times} 次，已合并：股数、金额为合计，成交价为均价。点击看每一次">${r.times} 次 ▸</span>` : ""}${r.group ? tag("统一购买", "#888", r.group + " 人同一天买入相同股数、相同价格，多半是公司统一安排（如董事费买股），不算主动买入") : ""}${r.indirect.length ? tag("间接", "#888", "通过 " + r.indirect.join("、") + " 持有") : ""}${r.plan ? tag("计划", "#888", "按事先定好的交易计划（10b5-1）买入") : ""}</td></tr>`
+        + (r.times > 1 && r.hist ? [...r.hist].reverse().map(h => `<tr data-hist="1" style="display:none;background:#eef4ff;font-size:12px">
+          <td style="padding-left:18px"><a href="${h.url}" target="_blank" title="申报日 ${h.filed || "—"}；点击打开这次的 SEC 原始申报" style="font-weight:400;color:#333;text-decoration:underline dotted">${h.date.slice(5)}</a></td>
+          <td></td><td style="color:#888">└ 其中一次</td><td></td><td title="${h.shares.toLocaleString()} 股">${cnUnit(h.shares)}</td><td>$${h.price.toFixed(2)}</td><td>${usdWan(h.value)}</td>
+          <td></td><td>${r.last ? (() => { const c2 = (r.last / h.price - 1) * 100; return `<span class="${c2 >= 0 ? "bull" : "bear"}">${c2 >= 0 ? "+" : ""}${c2.toFixed(1)}%</span>`; })() : ""}</td><td></td><td></td></tr>`).join("") : ""); };
+  // 表格顶部：今天新申报的买入（按公司合计金额从大到小），和价格背离、期权异动页面一样放在最上面
+  const today = (d.updated || "").slice(0, 10), todayAmt = {};
+  d.buys.filter(r => inst || r.pos !== "大股东(≥10%)").forEach(r => (r.hist || [r]).forEach(h => {
+    if ((h.filed || "") === today) { const x = todayAmt[r.t] = todayAmt[r.t] || {v: 0, who: new Set()}; x.v += h.value; x.who.add(r.group ? r.who : r.pos); } }));
+  const todayList = Object.entries(todayAmt).sort((a, b) => b[1].v - a[1].v);
+  const todayHtml = `<div class="breadth" style="line-height:1.8">今日买入（${today.slice(5)} 申报）：<b>${todayList.length ? todayList.map(([t, x]) =>
+    `<a onclick="openChart('${t}')" style="color:#26a69a">${t}</a>${mine.has(t) ? '<span style="color:#f7a600">★</span>' : ""} <span style="font-weight:400">${usdWan(x.v)}（${[...x.who].join("、")}）</span>`).join("　") : "无"}</b></div>`;
+  $("insBody").innerHTML = todayHtml + `<div class="breadth">检查 ${d.n} 家 ｜ 最近 ${days} 天 ｜ ${groups.length} 家公司 · ${rs.length} 位内部人买入${d.pending ? ` ｜ <span style="color:#f7a600">还有 ${d.pending} 家在补读过去 90 天的数据，每 30 分钟接着补</span>` : ""}${(d.missing || []).length ? ` ｜ <span style="color:#f7a600">SEC 还没给出 ${d.missing.map(x => x.slice(5)).join("、")} 的申报目录，这几天的买入暂缺</span>` : ""}</div>` + (!rs.length ? '<p class="note">最近没有符合条件的买入。</p>' :
     `<table class="sc etab"><colgroup>${INS_W.map(w => `<col style="width:${w}%">`).join("")}</colgroup><thead>${head}</thead><tbody>${groups.map(([t, g]) =>
       row(g[0], g.length - 1) + g.slice(1).map(r => row(r, -1)).join("")).join("")}</tbody></table>`);
+}
+function insHist(el){                                       // 展开 / 收起同一个人每一次买入的明细（紧跟在这一行下面）
+  let tr = el.closest("tr").nextElementSibling, show = null;
+  while (tr && tr.dataset.hist) { if (show === null) show = tr.style.display === "none"; tr.style.display = show ? "" : "none"; tr = tr.nextElementSibling; }
+  el.textContent = el.textContent.replace(/[▸▾]/, show ? "▾" : "▸");
 }
 function insToggle(t, el){                                   // 展开 / 收起同一家公司其他内部人的买入
   const rows = document.querySelectorAll(`#insBody tr[data-sub="${t}"]`), show = rows[0] && rows[0].style.display === "none";
