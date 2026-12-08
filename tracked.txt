@@ -1,3 +1,4 @@
+AMD
 ANT
 APLD
 ASPI
