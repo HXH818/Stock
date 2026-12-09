@@ -196,7 +196,7 @@ def main():
     window = list(pd.bdate_range(start, end, freq="C", holidays=hol))
     todo = [d for d in window if d.strftime("%Y-%m-%d") not in done or any(d.strftime("%Y-%m-%d") not in g["days"] for g in groups)]
     todo.sort(key=lambda d: d.strftime("%Y-%m-%d") in done)  # 先读新日期（所有公司），再补读老日期（新公司）
-    t0, n_files, n_days, missing = time.time(), 0, 0, []
+    t0, n_files, n_days, missing, qidx = time.time(), 0, 0, [], {}
     for d in todo:
         if time.time() - t0 > TIME_LIMIT:
             print("内部交易：这次下载时间到了，剩下的下次接着补"); break
@@ -210,6 +210,15 @@ def main():
                 m = get(base + f"master.{ds}.idx")
                 if m is not None:
                     idx = "\n".join(f"{q[2]} x {q[0]} {q[3]} {q[4]}" for q in (l.split("|") for l in m.splitlines()) if len(q) == 5 and q[2] == "4")
+            if idx is None and d < now.normalize().tz_localize(None):
+                # 每日目录都没有（12-07 起 SEC 的每日目录一直读不到）：改读本季度的总目录（每晚更新，包含本季度每一天），只取这一天的 Form 4
+                qk = (d.year, (d.month - 1) // 3 + 1)
+                if qk not in qidx:
+                    r = S.get(f"https://www.sec.gov/Archives/edgar/full-index/{qk[0]}/QTR{qk[1]}/form.idx", timeout=120)
+                    qidx[qk] = [l for l in r.text.splitlines() if l.startswith("4 ")] if r.ok else []
+                    print(f"SEC 季度总目录 {qk[0]} Q{qk[1]}：{'读到 %d 份 Form 4' % len(qidx[qk]) if r.ok else '失败 %d' % r.status_code}")
+                day = [l for l in qidx[qk] if l.split()[-2:-1] == [key]]
+                if day: idx = "\n".join(day)
         except Exception as e:
             print("SEC 目录失败:", ds, type(e).__name__, getattr(getattr(e, "response", None), "status_code", ""))
             missing.append(key); continue
