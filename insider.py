@@ -41,6 +41,14 @@ def get(url):
     r.raise_for_status()
     return r.text
 
+def get_idx(url):
+    """读 SEC 目录文件：不存在的文件 SEC 有时回 403 而不是 404，都当作“没有”，好让后面的备用目录接着试"""
+    try:
+        return get(url)
+    except requests.HTTPError as e:
+        if e.response is not None and e.response.status_code in (403, 404): return None
+        raise
+
 def position(rel):
     t = (rel.get("title") or "").lower()
     for k, v in POS:
@@ -205,9 +213,9 @@ def main():
                set().union(*[g["ciks"] for g in groups if key not in g["days"]])
         base = f"https://www.sec.gov/Archives/edgar/daily-index/{d.year}/QTR{(d.month - 1) // 3 + 1}/"
         try:
-            idx = get(base + f"form.{ds}.idx")
+            idx = get_idx(base + f"form.{ds}.idx")
             if idx is None:                                  # form 目录没有时，改读同一天的 master 目录（格式：CIK|公司|表格|日期|文件），转成同样的行
-                m = get(base + f"master.{ds}.idx")
+                m = get_idx(base + f"master.{ds}.idx")
                 if m is not None:
                     idx = "\n".join(f"{q[2]} x {q[0]} {q[3]} {q[4]}" for q in (l.split("|") for l in m.splitlines()) if len(q) == 5 and q[2] == "4")
             if idx is None and d < now.normalize().tz_localize(None):
