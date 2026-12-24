@@ -723,10 +723,12 @@ async function loadIns(){
   const rs = inst ? inWin : inWin.filter(r => r.pos !== "大股东(≥10%)");
   // 每家公司一行：显示最新一次买入；同一公司最近这段时间里其他内部人的买入，点"▸ 另 N 人"展开
   const groups = Object.entries(rs.reduce((m, r) => ((m[r.t] = m[r.t] || []).push(r), m), {}));
+  // 展开时列出这家公司 90 天内的每一笔（“N人买”按 90 天算，所以 30 天视图里更早的几笔也要能看到）
+  const all90 = (inst ? d.buys : d.buys.filter(r => r.pos !== "大股东(≥10%)")).reduce((m, r) => ((m[r.t] = m[r.t] || []).push(r), m), {});
   const row = (r, more) => {
       const ch = r.last ? (r.last / r.price - 1) * 100 : null, sub = more < 0;
-      return `<tr${sub ? ` data-sub="${r.t}" style="display:none;background:#f7f8fa"` : more > 0 ? ` onclick="insToggle(event, '${r.t}')" style="cursor:pointer" title="点击这一行，展开这家公司这段时间的另外 ${more} 笔买入"` : ""}><td${sub ? ' style="padding-left:14px"' : ""}><a href="${r.url}" target="_blank" title="买入日 ${r.date}，申报日 ${r.filed || "—"}；点击打开 SEC 原始申报" style="font-weight:400;color:#333;text-decoration:none">${r.date.slice(5)}</a></td>
-        <td>${sub ? "" : `<a onclick="openChart('${r.t}')">${r.t}</a>${mine.has(r.t) ? '<span style="color:#f7a600">★</span>' : ""}${r.cluster ? " " + tag(`${typeof r.cluster === "number" ? r.cluster : "多"}人买`, "#26a69a", "90 天内有几位不同的内部人买入（每笔 ≥ 5 万美元）：几个人都在买，比一个人买更说明问题") : ""}`}</td>
+      return `<tr${sub ? ` data-sub="${r.t}" style="display:none;background:#f7f8fa"` : more > 0 ? ` onclick="insToggle(event, '${r.t}')" style="cursor:pointer" title="点击这一行，展开这家公司 90 天内的另外 ${more} 笔买入"` : ""}><td${sub ? ' style="padding-left:14px"' : ""}><a href="${r.url}" target="_blank" title="买入日 ${r.date}，申报日 ${r.filed || "—"}；点击打开 SEC 原始申报" style="font-weight:400;color:#333;text-decoration:none">${r.date.slice(5)}</a></td>
+        <td>${sub ? "" : `<a onclick="openChart('${r.t}')">${r.t}</a>${mine.has(r.t) ? '<span style="color:#f7a600">★</span>' : ""}${r.cluster && !sub ? ` <span class="ecat" style="border-color:#26a69a;color:#26a69a;cursor:pointer" onclick="insToggle(null, '${r.t}')" title="90 天内有几位不同的内部人买入（每笔 ≥ 5 万美元）。点击看每个人买了什么">${typeof r.cluster === "number" ? r.cluster : "多"}人买</span>` : ""}`}</td>
         <td title="${r.name}">${sub ? "" : r.name}</td><td title="${(r.members ? r.members.join("、") : r.who) + (r.group ? `\n${r.group} 人同一天买入相同股数和价格，多半是公司统一安排` : "") + (r.indirect.length ? "\n通过 " + r.indirect.join("、") + " 持有" : "") + (r.plan ? "\n按事先定好的交易计划（10b5-1）买入" : "")}">${r.group ? r.who : r.pos}</td>
         <td title="${r.shares.toLocaleString()} 股">${cnUnit(r.shares)}${r.group ? ` <span style="color:#888">×${r.group}</span>` : ""}</td><td>$${r.price.toFixed(2)}</td><td><b>${usdWan(r.value)}</b></td><td title="${r.hold ? r.hold.toLocaleString() + " 股" : ""}">${r.hold ? cnUnit(r.hold) : "—"}</td>
         <td>${r.new ? tag("建仓", "#26a69a", "买入前一股都没有") : r.pct == null ? "—" : r.pct > 1 ? tag(r.pct.toFixed(r.pct >= 10 ? 0 : 1) + " 倍", "#26a69a", "这次买入的股数是他原有持股的 " + r.pct.toFixed(1) + " 倍") : (r.pct * 100).toFixed(r.pct < 0.01 ? 2 : 0) + "%"}</td>
@@ -742,10 +744,10 @@ async function loadIns(){
     `<a onclick="openChart('${t}')" style="color:#26a69a">${t}</a>${mine.has(t) ? '<span style="color:#f7a600">★</span>' : ""} <span style="font-weight:400">${usdWan(x.v)}（${[...x.who].join("、")}）</span>`).join("　") : "无"}</b></div>`;
   $("insBody").innerHTML = todayHtml + `<div class="breadth">检查 ${d.n} 家 ｜ 最近 ${days} 天 ｜ ${groups.length} 家公司 · ${rs.length} 笔买入${d.pending ? ` ｜ <span style="color:#f7a600">还有 ${d.pending} 家在补读过去 90 天的数据，每 30 分钟接着补</span>` : ""}${(d.missing || []).length ? ` ｜ <span style="color:#f7a600">SEC 还没给出 ${d.missing.map(x => x.slice(5)).join("、")} 的申报目录，这几天的买入暂缺</span>` : ""}</div>` + (!rs.length ? '<p class="note">最近没有符合条件的买入。</p>' :
     `<table class="sc etab"><colgroup>${INS_W.map(w => `<col style="width:${w}%">`).join("")}</colgroup><thead>${head}</thead><tbody>${groups.map(([t, g]) =>
-      row(g[0], g.length - 1) + g.slice(1).map(r => row(r, -1)).join("")).join("")}</tbody></table>`);
+      { const rest = (all90[t] || g).filter(r => r !== g[0]); return row(g[0], rest.length) + rest.map(r => row(r, -1)).join(""); }).join("")}</tbody></table>`);
 }
 function insToggle(ev, t){                                   // 点这家公司那一行：展开 / 收起它的其他买入（点日期、代码等链接时不展开）
-  if (ev && ev.target.closest("a")) return;
+  if (ev && ev.target.closest("a, .ecat")) return;
   const rows = document.querySelectorAll(`#insBody tr[data-sub="${t}"]`), show = rows[0] && rows[0].style.display === "none";
   rows.forEach(r => r.style.display = show ? "" : "none");
 }
