@@ -1208,7 +1208,7 @@ function moneyTag(o, spot){
   const itm = ks.filter(k => call ? spot > k : spot < k).length;
   const [txt, good] = itm === 0 ? ["价外", !OT[o.type].debit] : ["价内", OT[o.type].debit];
   const c = good ? "#26a69a" : "#ef5350";
-  return `<sup style="color:${c};font-size:11px;margin-left:3px;font-weight:600">${txt}</sup>`;
+  return `<sup style="color:${c};font-size:11px;font-weight:600">${txt}</sup>`;
 }
 // 美式短日期：2027-03-19 → 3/19/27（期权到期日一列更窄）
 const usDate = d => { const [y, m, dd] = String(d).split("-"); return y && m && dd ? `${+m}/${+dd}/${y.slice(2)}` : d; };
@@ -1247,7 +1247,7 @@ function optTable(rows){
     const tCell = first ? `<td${rs}><a onclick="openChart('${o.t}')">${o.t}</a></td>` : "";
     const sCell = first ? `<td${rs}>${spot ? usd1(spot) : "—"}</td><td${rs}>${bbiCell(und ? bbiStat(und.c) : null, "天", false)}</td><td${rs}>${haNow(und)}</td><td${rs}>${macdNow(und && und.c)}</td>` : "";
     const head5 = `${tCell}<td class="ost" style="text-align:left">${glue(st.replace(/\$/g, ""), moneyTag(o, spot))}</td><td title="${o.exp}">${usDate(o.exp)}</td><td>${a ? a.dte : dteOf(o.exp)}</td>
-      <td>${o.qty}</td><td>${usd0(o.price * 100)} ${T.debit ? "付" : "收"}</td>`;   // 每张金额 = 每股 × 100
+      <td>${o.qty}</td><td>${usd0(o.price * 100)}<sup style="font-size:11px;font-weight:600;color:${T.debit ? "#f7a600" : "#2962ff"}" title="${T.debit ? "开仓时付出的权利金" : "开仓时收到的权利金"}">${T.debit ? "付" : "收"}</sup></td>`;   // 每张金额 = 每股 × 100
     const btn = `<button class="mini" onclick="sellOpt(${i}, ${a ? a.val.toFixed(2) : o.price})">平仓</button><button class="mini" style="color:#999" onclick="delOpt(${i})">删除</button>`;
     if (!a) return `<tr>${head5}<td colspan="4" class="note" style="margin:0">报价生成中…（约 1–2 分钟后刷新）</td>${sCell}<td></td><td>${btn}</td></tr>`;
     return `<tr>${head5}<td>${usd0(a.val * 100)}${a.est ? '<sup style="color:#f7a600" title="部分合约没有买卖报价，按相邻合约的隐含波动率估算">估</sup>' : ""}</td>
