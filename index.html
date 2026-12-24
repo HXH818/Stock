@@ -48,6 +48,7 @@
   .wadd button{border:1px solid #d1d5db;background:#f3f4f6;border-radius:4px;cursor:pointer;padding:0 10px}
   .whead,.wrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);align-items:center;text-align:center;font-size:13px;padding:6px 0;position:relative}
   .whead span:first-child,.wrow b{text-align:left;padding-left:8px}
+  .whead span:nth-child(3),.wrow > span:nth-of-type(2){text-align:right;padding-right:8px}   /* 涨跌% 靠右 */
   .whead{color:#888;font-size:12px;border-bottom:1px solid #e5e7eb}
   .wrow{border-bottom:1px solid #f3f4f6;cursor:pointer} .wrow:hover{background:#f7f8fa}
   .wtabs{display:flex;flex-wrap:wrap;gap:4px;margin:2px 0 6px} .wtabs button{border:1px solid #e5e7eb;background:#fff;border-radius:6px;padding:2px 7px;font-size:12px;cursor:pointer;color:#374151}
@@ -1537,7 +1538,7 @@ async function renderWatch(){
   let cur = LS.get("wTab", "全部"); if (!tabs.includes(cur)) cur = "全部";
   $("wTabs").innerHTML = tabs.map(g => `<button class="${g === cur ? "on" : ""}" onclick="LS.set('wTab','${g}');renderWatch()">${g}</button>`).join("")
     + `<span class="wmenu" id="wMenu"><button class="add" title="新建 / 编辑分组" onclick="event.stopPropagation();$('wMenu').classList.toggle('open')">＋</button>
-       <span class="pop"><div onclick="newGroup()">＋ 新建分组</div>${wGroups.includes(cur) ? `<div onclick="editGroup('${cur}')">✎ 编辑“${cur}”</div>` : ""}</span></span>`;
+       <span class="pop"><div onclick="newGroup()">新建</div>${wGroups.includes(cur) ? `<div onclick="renameGroup('${cur}')">编辑</div><div onclick="delGroup('${cur}')" style="color:#f23645">删除</div>` : ""}</span></span>`;
   $("wList").innerHTML = rows.filter(x => cur === "全部" || groupOf(x.t) === cur).map(row).join("")
     || `<div class="wmsg" style="padding:10px 8px">这个分组还没有股票：在上面输入代码点 ＋ 就会加到这里</div>`;
   const missing = rows.filter(x => x.px == null).map(x => x.t);
@@ -1572,7 +1573,7 @@ function editGroup(g){   // 一个“编辑”：改名字就是改名；把名�
   renameGroup(g, n);
 }
 function renameGroup(g, given){
-  const n = (given ?? prompt(`把“${g}”改名为`, g) ?? "").trim();
+  const n = (given ?? prompt(`分组“${g}”改名为`, g) ?? "").trim();
   if (!n || n === g || ["全部", "不分组"].includes(n) || wGroups.includes(n)) return;
   wGroups = wGroups.map(x => x === g ? n : x);
   Object.keys(wGroupOf).forEach(t => { if (wGroupOf[t] === g) wGroupOf[t] = n; });
