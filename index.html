@@ -48,8 +48,9 @@
   .whead span:first-child,.wrow b{text-align:left;padding-left:8px}
   .whead{color:#888;font-size:12px;border-bottom:1px solid #e5e7eb}
   .wrow{border-bottom:1px solid #f3f4f6;cursor:pointer} .wrow:hover{background:#f7f8fa}
-  .wgrp{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#374151;background:#f3f4f6;padding:5px 8px;margin-top:6px;cursor:pointer;border-radius:4px}
-  .wgrp .n{color:#999;font-weight:400} .wgrp .act{margin-left:auto;color:#bbb;font-weight:400;visibility:hidden} .wgrp:hover .act{visibility:visible} .wgrp .act span:hover{color:#2962ff}
+  .wtabs{display:flex;flex-wrap:wrap;gap:4px;margin:2px 0 6px} .wtabs button{border:1px solid #e5e7eb;background:#fff;border-radius:6px;padding:2px 7px;font-size:12px;cursor:pointer;color:#374151}
+  .wtabs button.on{border-color:#111;font-weight:600;color:#111} .wtabs button.add{color:#2962ff;border-style:dashed}
+  .wtact{font-size:11px;color:#999;text-align:right;margin:-2px 0 4px} .wtact a{color:#2962ff;cursor:pointer}
   .wrow .g{position:absolute;right:22px;top:50%;transform:translateY(-50%);font-size:11px;color:#bbb;background:#f7f8fa;padding:2px 4px;visibility:hidden} .wrow:hover .g{visibility:visible} .wrow .g:hover{color:#2962ff}
   .wrow b{font-weight:600} .wrow .x{position:absolute;right:0;top:50%;transform:translateY(-50%);font-size:11px;color:#bbb;background:#f7f8fa;padding:2px 4px;visibility:hidden} .wrow:hover .x{visibility:visible} .wrow .x:hover{color:#f23645}
   .wmsg{color:#888;font-size:11px;margin-top:6px;line-height:1.6}
@@ -380,8 +381,8 @@
       <button data-pane="watch" class="on">关注</button>
     </div>
     <div class="pane on" id="p-watch">
-      <div class="wadd"><input id="wIn" placeholder="输入代码，如 NVDA" onkeydown="if(event.key==='Enter')addSym(this.value)"><select id="wGrp" title="加到哪个分组" style="max-width:76px;border:1px solid #d1d5db;border-radius:4px;font-size:12px"></select><button onclick="addSym($('wIn').value)">＋</button></div>
-      <div style="text-align:right;font-size:12px;margin:-4px 0 4px"><a onclick="newGroup()" style="color:#2962ff;cursor:pointer">＋ 新建分组</a></div>
+      <div class="wadd"><input id="wIn" placeholder="输入代码，如 NVDA" onkeydown="if(event.key==='Enter')addSym(this.value)"><button onclick="addSym($('wIn').value)">＋</button></div>
+      <div class="wtabs" id="wTabs"></div><div class="wtact" id="wTact"></div>
       <div class="whead"><span>代码</span><span>价格</span><span>涨跌%</span></div>
       <div id="wList"></div>
       <div id="wMsg" class="wmsg"></div>
@@ -1508,7 +1509,7 @@ $("side").onclick = e => { if (e.target.dataset.view) showView(e.target.dataset.
    价格 = 最新一根日线收盘（盘中为实时价），涨跌% = 价格 ÷ 昨收 − 1 */
 let watch; try { watch = JSON.parse(localStorage.getItem("watchlist")) || DEFAULT; } catch(e){ watch = DEFAULT; }
 /* 关注列表分组（只存在本机浏览器，和关注列表一样；导出备份里会带上） */
-let wGroups = LS.get("wGroups", []), wGroupOf = LS.get("wGroupOf", {}), wFold = LS.get("wFold", []);
+let wGroups = LS.get("wGroups", []), wGroupOf = LS.get("wGroupOf", {});
 watch = [...new Set(watch.map(s => short(s).toUpperCase()))];
 const save = () => { try { localStorage.setItem("watchlist", JSON.stringify(watch)); } catch(e){} };
 save();
@@ -1527,20 +1528,15 @@ async function renderWatch(){
       : `<span>${x.px.toFixed(2)}</span><span class="${x.pct >= 0 ? "bull" : "bear"}">${x.pct >= 0 ? "+" : ""}${x.pct.toFixed(2)}%</span>`}
     <span class="g" title="移到其他分组" onclick="event.stopPropagation();moveSym('${x.t}')">⇄</span>
     <span class="x" title="移除" onclick="event.stopPropagation();removeSym('${x.t}')">✕</span></div>`;
-  // 分组：没分组的放在“默认”；每组按上面的顺序排；点组名折叠 / 展开
-  const names = ["默认", ...wGroups.filter(g => g !== "默认")];
-  $("wGrp").innerHTML = names.map(g => `<option${g === LS.get("wGrpSel", "默认") ? " selected" : ""}>${g}</option>`).join("");
-  $("wGrp").onchange = () => LS.set("wGrpSel", $("wGrp").value);
-  const groupOf = t => wGroups.includes(wGroupOf[t]) ? wGroupOf[t] : "默认";
-  const multi = names.length > 1;
-  $("wList").innerHTML = names.map(g => {
-    const rs = rows.filter(x => groupOf(x.t) === g);
-    if (!multi) return rs.map(row).join("");
-    const shut = wFold.includes(g);
-    return `<div class="wgrp" onclick="foldGroup('${g}')">${shut ? "▸" : "▾"} ${g} <span class="n">${rs.length}</span>
-      ${g === "默认" ? "" : `<span class="act" onclick="event.stopPropagation()"><span onclick="renameGroup('${g}')" title="改名">改名</span> · <span onclick="delGroup('${g}')" title="删除分组（里面的股票回到“默认”）">删除</span></span>`}</div>`
-      + (shut ? "" : rs.map(row).join(""));
-  }).join("");
+  // 分组像标签页一样排在上面：各个分组 → 其他 → 全部；点一下只看这一组（记住上次选的）
+  const groupOf = t => wGroups.includes(wGroupOf[t]) ? wGroupOf[t] : "其他";
+  const tabs = [...wGroups, ...(wGroups.length && rows.some(x => groupOf(x.t) === "其他") ? ["其他"] : []), "全部"];
+  let cur = LS.get("wTab", "全部"); if (!tabs.includes(cur)) cur = "全部";
+  $("wTabs").innerHTML = tabs.map(g => `<button class="${g === cur ? "on" : ""}" onclick="LS.set('wTab','${g}');renderWatch()">${g}</button>`).join("")
+    + `<button class="add" title="新建分组" onclick="newGroup()">＋</button>`;
+  $("wTact").innerHTML = wGroups.includes(cur) ? `<a onclick="editGroup('${cur}')">编辑</a>` : "";
+  $("wList").innerHTML = rows.filter(x => cur === "全部" || groupOf(x.t) === cur).map(row).join("")
+    || `<div class="wmsg" style="padding:10px 8px">这个分组还没有股票：在上面输入代码点 ＋ 就会加到这里</div>`;
   const missing = rows.filter(x => x.px == null).map(x => x.t);
   if (missing.length && !wSynced) {   // 还没有数据的代码：自动加入 tracked.txt 并触发一次计算（和持仓用同一个令牌）
     wSynced = true;
@@ -1553,38 +1549,43 @@ async function renderWatch(){
 function addSym(s){
   const t = (s || "").trim().toUpperCase().replace(/^.*:/, ""); $("wIn").value = "";
   if (!t) return;
-  const g = $("wGrp").value || "默认";
-  if (g === "默认") delete wGroupOf[t]; else wGroupOf[t] = g;    // 已经在列表里的，也会移到选中的分组
+  const g = LS.get("wTab", "全部");                              // 加到当前选中的分组（“全部”“其他”下添加 = 不分组）
+  if (wGroups.includes(g)) wGroupOf[t] = g; else if (!watch.includes(t)) delete wGroupOf[t];
   LS.set("wGroupOf", wGroupOf);
   if (!watch.includes(t)) { watch.push(t); save(); wSynced = false; syncHoldings(); ghTrack(t, true).catch(() => {}); }
   renderWatch();
 }
-const saveGroups = () => { LS.set("wGroups", wGroups); LS.set("wGroupOf", wGroupOf); LS.set("wFold", wFold); };
+const saveGroups = () => { LS.set("wGroups", wGroups); LS.set("wGroupOf", wGroupOf); };
 function newGroup(){
   const g = (prompt("新分组的名字（如：AI、加密、半导体）") || "").trim();
-  if (!g || g === "默认" || wGroups.includes(g)) return;
-  wGroups.push(g); LS.set("wGrpSel", g); saveGroups(); renderWatch();
+  if (!g || ["全部", "其他"].includes(g) || wGroups.includes(g)) return;
+  wGroups.push(g); LS.set("wTab", g); saveGroups(); renderWatch();
 }
-function renameGroup(g){
-  const n = (prompt(`把“${g}”改名为`, g) || "").trim();
-  if (!n || n === g || n === "默认" || wGroups.includes(n)) return;
+function editGroup(g){   // 一个“编辑”：改名字就是改名；把名字清空再确定 = 删除这个分组
+  const n = prompt(`编辑分组“${g}”\n改名：输入新名字\n删除：清空后点确定（里面的股票会变成“其他”，不会从关注列表删掉）`, g);
+  if (n === null) return;
+  if (!n.trim()) { delGroup(g, true); return; }
+  renameGroup(g, n);
+}
+function renameGroup(g, given){
+  const n = (given ?? prompt(`把“${g}”改名为`, g) ?? "").trim();
+  if (!n || n === g || ["全部", "其他"].includes(n) || wGroups.includes(n)) return;
   wGroups = wGroups.map(x => x === g ? n : x);
   Object.keys(wGroupOf).forEach(t => { if (wGroupOf[t] === g) wGroupOf[t] = n; });
-  wFold = wFold.map(x => x === g ? n : x); saveGroups(); renderWatch();
+  if (LS.get("wTab") === g) LS.set("wTab", n); saveGroups(); renderWatch();
 }
-function delGroup(g){
-  if (!confirm(`删除分组“${g}”？里面的股票会回到“默认”，不会从关注列表删掉`)) return;
+function delGroup(g, sure){
+  if (!sure && !confirm(`删除分组“${g}”？里面的股票会变成“其他”，不会从关注列表删掉`)) return;
   wGroups = wGroups.filter(x => x !== g);
   Object.keys(wGroupOf).forEach(t => { if (wGroupOf[t] === g) delete wGroupOf[t]; });
-  wFold = wFold.filter(x => x !== g); saveGroups(); renderWatch();
+  LS.set("wTab", "全部"); saveGroups(); renderWatch();
 }
-function foldGroup(g){ wFold = wFold.includes(g) ? wFold.filter(x => x !== g) : [...wFold, g]; saveGroups(); renderWatch(); }
 function moveSym(t){
-  const names = ["默认", ...wGroups];
-  const cur = wGroups.includes(wGroupOf[t]) ? wGroupOf[t] : "默认";
+  const names = ["其他", ...wGroups];
+  const cur = wGroups.includes(wGroupOf[t]) ? wGroupOf[t] : "其他";
   const pick = prompt(`把 ${t} 移到哪个分组？输入序号：\n` + names.map((g, i) => `${i + 1}. ${g}${g === cur ? "（当前）" : ""}`).join("\n"));
   const g = names[parseInt(pick, 10) - 1]; if (!g) return;
-  if (g === "默认") delete wGroupOf[t]; else wGroupOf[t] = g; saveGroups(); renderWatch();
+  if (g === "其他") delete wGroupOf[t]; else wGroupOf[t] = g; saveGroups(); renderWatch();
 }
 function removeSym(t){ watch = watch.filter(x => x !== t); save(); renderWatch(); syncHoldings(); ghUntrack(t).catch(() => {}); }
 setInterval(renderWatch, 5 * 60 * 1000);   // 每 5 分钟刷新一次
