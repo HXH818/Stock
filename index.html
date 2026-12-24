@@ -247,7 +247,7 @@
       <p class="note" style="line-height:1.9">内部人 = 高管、董事、持股 ≥10% 的大股东；买卖自家股票要在 2 个工作日内向美国证监会申报（Form 4），所以数据会晚 2 天左右<br>
         只看买入：内部人自掏腰包买自家股票（交易代码 P），说明他们看好公司；期权行权、股票奖励、赠与都不算，卖出（大多是交税、分散投资、计划减持）不列<br>
         列出的买入 = 金额 ≥ 100 万美元；或金额 ≥ 10 万美元且占他原有持股 ≥ 10%（或建仓，中大盘不适用）；或这家公司 90 天内 ≥ 3 位内部人买入（每笔 ≥ 5 万美元，金额小也列） ｜ 默认显示最近 30 天有买入的，可切换到 90 天；“N人买”按 90 天算 ｜ 白天每 30 分钟查一次 SEC 最新申报，凌晨再补全前一天 ｜ 日期 = 买入日（鼠标停在日期上可看申报日） ｜ 数据来自 SEC 原始申报，点日期可打开原文<br>
-        占持股 = 这次买入的股数 ÷ 他买入前的持股；超过 100% 显示倍数（如 1.5 倍 = 买入量是原持股的 1.5 倍）；建仓 = 买入前一股都没有 ｜ <b>N人买</b> = 90 天内有 N 位不同的内部人买入（每笔 ≥ 5 万美元） ｜ <b>间接</b> = 通过基金、信托、公司等持有 ｜ <b>机构大股东</b> = 只是持股 ≥10%、不在公司任职的基金或公司（如 Berkshire、日本生命），它们的买入多是战略投资或合同约定，不代表掌握公司内部信息，默认隐藏 ｜ 每家公司一行，显示最新的一笔买入；点日期前的 <b>▸</b> 展开这段时间里的每一笔（谁、哪天、股数、成交价、金额、买后总持股） ｜ 买后总持股 = 买入后他在这份申报里各账户（直接 + 间接）的持股合计 ｜ <b>统一购买</b> = 同一天多人买入相同股数和价格，多半是公司统一安排，合并成一行、不算进“N人买” ｜ <b>计划</b> = 按事先定好的交易计划买入，主动性弱一些 ｜ 现价后的 % = 现价比他的成交价<br>
+        占持股 = 这次买入的股数 ÷ 他买入前的持股；超过 100% 显示倍数（如 1.5 倍 = 买入量是原持股的 1.5 倍）；建仓 = 买入前一股都没有 ｜ <b>N人买</b> = 90 天内有 N 位不同的内部人买入（每笔 ≥ 5 万美元） ｜ <b>间接</b> = 通过基金、信托、公司等持有 ｜ <b>机构大股东</b> = 只是持股 ≥10%、不在公司任职的基金或公司（如 Berkshire、日本生命），它们的买入多是战略投资或合同约定，不代表掌握公司内部信息，默认隐藏 ｜ 每家公司一行，显示最新的一笔买入；点这一行展开这段时间里的每一笔（谁、哪天、股数、成交价、金额、买后总持股） ｜ 买后总持股 = 买入后他在这份申报里各账户（直接 + 间接）的持股合计 ｜ <b>统一购买</b> = 同一天多人买入相同股数和价格，多半是公司统一安排，合并成一行、不算进“N人买” ｜ <b>计划</b> = 按事先定好的交易计划买入，主动性弱一些 ｜ 现价后的 % = 现价比他的成交价<br>
         ★ = 你的持仓或关注 ｜ 范围：优质 + 龙头 + 成长 + <b>标普500</b>（其余成分股） + <b>中大盘</b>（市值 ≥ 20 亿美元的其他美国公司，质量参差，要自己判断） + 你的全部持仓/关注（不限市值）<br>
         免责声明：仅为个人观点，不构成投资建议</p>
     </div>
@@ -701,7 +701,7 @@ async function loadDiv(){
 const cnUnit = v => v >= 1e8 ? (v / 1e8).toFixed(1) + "亿" : v >= 1e6 ? Math.round(v / 1e4) + "万" : v >= 1e4 ? (v / 1e4).toFixed(1).replace(/\.0$/, "") + "万"
   : v >= 1e3 ? (v / 1e3).toFixed(1).replace(/\.0$/, "") + "千" : String(Math.round(v));   // 股数、金额：千 / 万 / 亿
 const usdWan = v => "$" + cnUnit(v);
-const INS_W = [7.4, 10.4, 15.0, 9.0, 7.0, 7.4, 7.6, 9.0, 6.6, 10.6, 10.0];
+const INS_W = [7.4, 10.4, 17.6, 6.4, 7.0, 7.4, 7.6, 9.0, 6.6, 10.6, 10.0];
 // "持仓/关注" 类别按你自己的数据细分：只在持仓里 → 持仓；只在关注里 → 关注；两边都有 → 持仓/关注
 function catLabel(c, t){
   if (c !== "持仓/关注") return c;
@@ -725,7 +725,7 @@ async function loadIns(){
   const groups = Object.entries(rs.reduce((m, r) => ((m[r.t] = m[r.t] || []).push(r), m), {}));
   const row = (r, more) => {
       const ch = r.last ? (r.last / r.price - 1) * 100 : null, sub = more < 0;
-      return `<tr${sub ? ` data-sub="${r.t}" style="display:none;background:#f7f8fa"` : ""}><td${sub ? ' style="padding-left:14px"' : ""}>${more > 0 ? `<a onclick="insToggle('${r.t}', this)" style="color:#2962ff;cursor:pointer;font-weight:400" title="展开这家公司这段时间的每一笔买入">▸</a> ` : ""}<a href="${r.url}" target="_blank" title="买入日 ${r.date}，申报日 ${r.filed || "—"}；点击打开 SEC 原始申报" style="font-weight:400;color:#333;text-decoration:underline dotted">${r.date.slice(5)}</a></td>
+      return `<tr${sub ? ` data-sub="${r.t}" style="display:none;background:#f7f8fa"` : more > 0 ? ` onclick="insToggle(event, '${r.t}')" style="cursor:pointer" title="点击这一行，展开这家公司这段时间的另外 ${more} 笔买入"` : ""}><td${sub ? ' style="padding-left:14px"' : ""}><a href="${r.url}" target="_blank" title="买入日 ${r.date}，申报日 ${r.filed || "—"}；点击打开 SEC 原始申报" style="font-weight:400;color:#333;text-decoration:none">${r.date.slice(5)}</a></td>
         <td>${sub ? "" : `<a onclick="openChart('${r.t}')">${r.t}</a>${mine.has(r.t) ? '<span style="color:#f7a600">★</span>' : ""}${r.cluster ? " " + tag(`${typeof r.cluster === "number" ? r.cluster : "多"}人买`, "#26a69a", "90 天内有几位不同的内部人买入（每笔 ≥ 5 万美元）：几个人都在买，比一个人买更说明问题") : ""}`}</td>
         <td title="${r.name}">${sub ? "" : r.name}</td><td title="${(r.members ? r.members.join("、") : r.who) + (r.group ? `\n${r.group} 人同一天买入相同股数和价格，多半是公司统一安排` : "") + (r.indirect.length ? "\n通过 " + r.indirect.join("、") + " 持有" : "") + (r.plan ? "\n按事先定好的交易计划（10b5-1）买入" : "")}">${r.group ? r.who : r.pos}</td>
         <td title="${r.shares.toLocaleString()} 股">${cnUnit(r.shares)}${r.group ? ` <span style="color:#888">×${r.group}</span>` : ""}</td><td>$${r.price.toFixed(2)}</td><td><b>${usdWan(r.value)}</b></td><td title="${r.hold ? r.hold.toLocaleString() + " 股" : ""}">${r.hold ? cnUnit(r.hold) : "—"}</td>
@@ -744,10 +744,10 @@ async function loadIns(){
     `<table class="sc etab"><colgroup>${INS_W.map(w => `<col style="width:${w}%">`).join("")}</colgroup><thead>${head}</thead><tbody>${groups.map(([t, g]) =>
       row(g[0], g.length - 1) + g.slice(1).map(r => row(r, -1)).join("")).join("")}</tbody></table>`);
 }
-function insToggle(t, el){                                   // 展开 / 收起同一家公司其他内部人的买入
+function insToggle(ev, t){                                   // 点这家公司那一行：展开 / 收起它的其他买入（点日期、代码等链接时不展开）
+  if (ev && ev.target.closest("a")) return;
   const rows = document.querySelectorAll(`#insBody tr[data-sub="${t}"]`), show = rows[0] && rows[0].style.display === "none";
   rows.forEach(r => r.style.display = show ? "" : "none");
-  el.textContent = (show ? "▾" : "▸") + el.textContent.slice(1);
 }
 
 /* 期权异动（uoa.json） */
