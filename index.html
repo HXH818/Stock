@@ -37,6 +37,8 @@
   .tabs button.on{color:#111;border-bottom-color:#2962ff}
   .pane{display:none;flex:1;flex-direction:column;min-height:0;padding:8px}
   .pane.on{display:flex}
+  #wList{flex:0 1 auto;overflow-y:auto;scrollbar-gutter:stable}   /* 三列固定等宽，并预留滚动条位置：切换分组时各列宽度不变 */
+  .whead{scrollbar-gutter:stable;overflow-y:hidden}
   .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
   .chip{background:#f1f3f6;border-radius:4px;display:flex;align-items:center}
   .chip button{background:none;border:0;color:#222;cursor:pointer;padding:5px 4px 5px 9px;font-size:13px}
@@ -44,13 +46,13 @@
   .wadd{display:flex;gap:4px;margin-bottom:8px}
   .wadd input{flex:1;min-width:0;border:1px solid #d1d5db;border-radius:4px;padding:5px 8px;font-size:13px}
   .wadd button{border:1px solid #d1d5db;background:#f3f4f6;border-radius:4px;cursor:pointer;padding:0 10px}
-  .whead,.wrow{display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;text-align:center;font-size:13px;padding:6px 0;position:relative}
+  .whead,.wrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);align-items:center;text-align:center;font-size:13px;padding:6px 0;position:relative}
   .whead span:first-child,.wrow b{text-align:left;padding-left:8px}
   .whead{color:#888;font-size:12px;border-bottom:1px solid #e5e7eb}
   .wrow{border-bottom:1px solid #f3f4f6;cursor:pointer} .wrow:hover{background:#f7f8fa}
   .wtabs{display:flex;flex-wrap:wrap;gap:4px;margin:2px 0 6px} .wtabs button{border:1px solid #e5e7eb;background:#fff;border-radius:6px;padding:2px 7px;font-size:12px;cursor:pointer;color:#374151}
   .wtabs button.on{border-color:#111;font-weight:600;color:#111} .wtabs button.add{color:#2962ff;border-style:dashed}
-  .wtact{font-size:11px;color:#999;text-align:right;margin:-2px 0 4px} .wtact a{color:#2962ff;cursor:pointer}
+  .wtact{font-size:11px;color:#999;text-align:right;margin:-2px 0 4px;min-height:15px} .wtact a{color:#2962ff;cursor:pointer}
   .wrow .g{position:absolute;right:22px;top:50%;transform:translateY(-50%);font-size:11px;color:#bbb;background:#f7f8fa;padding:2px 4px;visibility:hidden} .wrow:hover .g{visibility:visible} .wrow .g:hover{color:#2962ff}
   .wrow b{font-weight:600} .wrow .x{position:absolute;right:0;top:50%;transform:translateY(-50%);font-size:11px;color:#bbb;background:#f7f8fa;padding:2px 4px;visibility:hidden} .wrow:hover .x{visibility:visible} .wrow .x:hover{color:#f23645}
   .wmsg{color:#888;font-size:11px;margin-top:6px;line-height:1.6}
@@ -1528,9 +1530,9 @@ async function renderWatch(){
       : `<span>${x.px.toFixed(2)}</span><span class="${x.pct >= 0 ? "bull" : "bear"}">${x.pct >= 0 ? "+" : ""}${x.pct.toFixed(2)}%</span>`}
     <span class="g" title="移到其他分组" onclick="event.stopPropagation();moveSym('${x.t}')">⇄</span>
     <span class="x" title="移除" onclick="event.stopPropagation();removeSym('${x.t}')">✕</span></div>`;
-  // 分组像标签页一样排在上面：各个分组 → 其他 → 全部；点一下只看这一组（记住上次选的）
+  // 分组像标签页一样排在上面：各个分组 → 全部；点一下只看这一组（记住上次选的）
   const groupOf = t => wGroups.includes(wGroupOf[t]) ? wGroupOf[t] : "其他";
-  const tabs = [...wGroups, ...(wGroups.length && rows.some(x => groupOf(x.t) === "其他") ? ["其他"] : []), "全部"];
+  const tabs = [...wGroups, "全部"];                              // 没分组的股票只在“全部”里
   let cur = LS.get("wTab", "全部"); if (!tabs.includes(cur)) cur = "全部";
   $("wTabs").innerHTML = tabs.map(g => `<button class="${g === cur ? "on" : ""}" onclick="LS.set('wTab','${g}');renderWatch()">${g}</button>`).join("")
     + `<button class="add" title="新建分组" onclick="newGroup()">＋</button>`;
@@ -1549,7 +1551,7 @@ async function renderWatch(){
 function addSym(s){
   const t = (s || "").trim().toUpperCase().replace(/^.*:/, ""); $("wIn").value = "";
   if (!t) return;
-  const g = LS.get("wTab", "全部");                              // 加到当前选中的分组（“全部”“其他”下添加 = 不分组）
+  const g = LS.get("wTab", "全部");                              // 加到当前选中的分组（在“全部”下添加 = 不分组）
   if (wGroups.includes(g)) wGroupOf[t] = g; else if (!watch.includes(t)) delete wGroupOf[t];
   LS.set("wGroupOf", wGroupOf);
   if (!watch.includes(t)) { watch.push(t); save(); wSynced = false; syncHoldings(); ghTrack(t, true).catch(() => {}); }
@@ -1558,34 +1560,34 @@ function addSym(s){
 const saveGroups = () => { LS.set("wGroups", wGroups); LS.set("wGroupOf", wGroupOf); };
 function newGroup(){
   const g = (prompt("新分组的名字（如：AI、加密、半导体）") || "").trim();
-  if (!g || ["全部", "其他"].includes(g) || wGroups.includes(g)) return;
+  if (!g || ["全部", "不分组"].includes(g) || wGroups.includes(g)) return;
   wGroups.push(g); LS.set("wTab", g); saveGroups(); renderWatch();
 }
 function editGroup(g){   // 一个“编辑”：改名字就是改名；把名字清空再确定 = 删除这个分组
-  const n = prompt(`编辑分组“${g}”\n改名：输入新名字\n删除：清空后点确定（里面的股票会变成“其他”，不会从关注列表删掉）`, g);
+  const n = prompt(`编辑分组“${g}”\n改名：输入新名字\n删除：清空后点确定（里面的股票不再属于任何分组，在“全部”里还能看到）`, g);
   if (n === null) return;
   if (!n.trim()) { delGroup(g, true); return; }
   renameGroup(g, n);
 }
 function renameGroup(g, given){
   const n = (given ?? prompt(`把“${g}”改名为`, g) ?? "").trim();
-  if (!n || n === g || ["全部", "其他"].includes(n) || wGroups.includes(n)) return;
+  if (!n || n === g || ["全部", "不分组"].includes(n) || wGroups.includes(n)) return;
   wGroups = wGroups.map(x => x === g ? n : x);
   Object.keys(wGroupOf).forEach(t => { if (wGroupOf[t] === g) wGroupOf[t] = n; });
   if (LS.get("wTab") === g) LS.set("wTab", n); saveGroups(); renderWatch();
 }
 function delGroup(g, sure){
-  if (!sure && !confirm(`删除分组“${g}”？里面的股票会变成“其他”，不会从关注列表删掉`)) return;
+  if (!sure && !confirm(`删除分组“${g}”？里面的股票不再属于任何分组，在“全部”里还能看到`)) return;
   wGroups = wGroups.filter(x => x !== g);
   Object.keys(wGroupOf).forEach(t => { if (wGroupOf[t] === g) delete wGroupOf[t]; });
   LS.set("wTab", "全部"); saveGroups(); renderWatch();
 }
 function moveSym(t){
-  const names = ["其他", ...wGroups];
-  const cur = wGroups.includes(wGroupOf[t]) ? wGroupOf[t] : "其他";
+  const names = ["不分组", ...wGroups];
+  const cur = wGroups.includes(wGroupOf[t]) ? wGroupOf[t] : "不分组";
   const pick = prompt(`把 ${t} 移到哪个分组？输入序号：\n` + names.map((g, i) => `${i + 1}. ${g}${g === cur ? "（当前）" : ""}`).join("\n"));
   const g = names[parseInt(pick, 10) - 1]; if (!g) return;
-  if (g === "其他") delete wGroupOf[t]; else wGroupOf[t] = g; saveGroups(); renderWatch();
+  if (g === "不分组") delete wGroupOf[t]; else wGroupOf[t] = g; saveGroups(); renderWatch();
 }
 function removeSym(t){ watch = watch.filter(x => x !== t); save(); renderWatch(); syncHoldings(); ghUntrack(t).catch(() => {}); }
 setInterval(renderWatch, 5 * 60 * 1000);   // 每 5 分钟刷新一次
