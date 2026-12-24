@@ -1,4 +1,3 @@
-AMD
 ANT
 ARM
 ASPI
