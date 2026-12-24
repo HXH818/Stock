@@ -19,13 +19,13 @@
   .search input{background:none;border:0;color:#111;width:200px;outline:none;font-size:14px}
   .search button{background:none;border:0;color:#666;cursor:pointer;font-size:16px}
   .recbtn{background:#2962ff;border:0;color:#fff;padding:4px 12px;border-radius:6px;cursor:pointer}
-  .main{flex:1;display:grid;grid-template-columns:130px 1fr 220px;min-height:0}
-  .side{border-right:1px solid #e5e7eb;padding:12px 8px;overflow:auto}
+  .main{flex:1;display:grid;grid-template-columns:108px 1fr 242px;min-height:0}
+  .side{border-right:1px solid #e5e7eb;padding:12px 6px;overflow:auto}
   .side .cap{font-size:12px;color:#999;margin:6px 10px}
   .side button{display:block;width:100%;text-align:left;background:none;border:0;color:#333;font-size:15px;padding:10px 12px;border-radius:6px;cursor:pointer}
   .side button.on{background:#e8eefc;color:#2962ff;font-weight:600}
   .side .grp{font-size:15px;color:#333;padding:10px 12px 4px}
-  .side button.sub{font-size:14px;padding:7px 12px 7px 26px}
+  .side button.sub{font-size:14px;padding:7px 8px 7px 22px}
   .center{display:flex;flex-direction:column;min-height:0;overflow:auto;padding:4px 8px;scrollbar-gutter:stable}   /* 不管有没有滚动条都预留位置，页面宽度才一致 */
   .view{display:none;flex:1;flex-direction:column;min-height:0}
   .view.on{display:flex}
@@ -52,7 +52,8 @@
   .wrow{border-bottom:1px solid #f3f4f6;cursor:pointer} .wrow:hover{background:#f7f8fa}
   .wtabs{display:flex;flex-wrap:wrap;gap:4px;margin:2px 0 6px} .wtabs button{border:1px solid #e5e7eb;background:#fff;border-radius:6px;padding:2px 7px;font-size:12px;cursor:pointer;color:#374151}
   .wtabs button.on{border-color:#111;font-weight:600;color:#111} .wtabs button.add{color:#2962ff;border-style:dashed}
-  .wtact{font-size:11px;color:#999;text-align:right;margin:-2px 0 4px;min-height:15px} .wtact a{color:#2962ff;cursor:pointer}
+  .wmenu{position:relative} .wmenu .pop{display:none;position:absolute;right:0;top:110%;z-index:20;background:#fff;border:1px solid #e5e7eb;border-radius:6px;box-shadow:0 4px 12px rgba(0,0,0,.08);min-width:120px;padding:4px 0}
+  .wmenu.open .pop{display:block} .wmenu .pop div{padding:6px 12px;font-size:12px;cursor:pointer;white-space:nowrap} .wmenu .pop div:hover{background:#f3f4f6}
   .wrow .g{position:absolute;right:22px;top:50%;transform:translateY(-50%);font-size:11px;color:#bbb;background:#f7f8fa;padding:2px 4px;visibility:hidden} .wrow:hover .g{visibility:visible} .wrow .g:hover{color:#2962ff}
   .wrow b{font-weight:600} .wrow .x{position:absolute;right:0;top:50%;transform:translateY(-50%);font-size:11px;color:#bbb;background:#f7f8fa;padding:2px 4px;visibility:hidden} .wrow:hover .x{visibility:visible} .wrow .x:hover{color:#f23645}
   .wmsg{color:#888;font-size:11px;margin-top:6px;line-height:1.6}
@@ -384,7 +385,7 @@
     </div>
     <div class="pane on" id="p-watch">
       <div class="wadd"><input id="wIn" placeholder="输入代码，如 NVDA" onkeydown="if(event.key==='Enter')addSym(this.value)"><button onclick="addSym($('wIn').value)">＋</button></div>
-      <div class="wtabs" id="wTabs"></div><div class="wtact" id="wTact"></div>
+      <div class="wtabs" id="wTabs"></div>
       <div class="whead"><span>代码</span><span>价格</span><span>涨跌%</span></div>
       <div id="wList"></div>
       <div id="wMsg" class="wmsg"></div>
@@ -1535,8 +1536,8 @@ async function renderWatch(){
   const tabs = [...wGroups, "全部"];                              // 没分组的股票只在“全部”里
   let cur = LS.get("wTab", "全部"); if (!tabs.includes(cur)) cur = "全部";
   $("wTabs").innerHTML = tabs.map(g => `<button class="${g === cur ? "on" : ""}" onclick="LS.set('wTab','${g}');renderWatch()">${g}</button>`).join("")
-    + `<button class="add" title="新建分组" onclick="newGroup()">＋</button>`;
-  $("wTact").innerHTML = wGroups.includes(cur) ? `<a onclick="editGroup('${cur}')">编辑</a>` : "";
+    + `<span class="wmenu" id="wMenu"><button class="add" title="新建 / 编辑分组" onclick="event.stopPropagation();$('wMenu').classList.toggle('open')">＋</button>
+       <span class="pop"><div onclick="newGroup()">＋ 新建分组</div>${wGroups.includes(cur) ? `<div onclick="editGroup('${cur}')">✎ 编辑“${cur}”</div>` : ""}</span></span>`;
   $("wList").innerHTML = rows.filter(x => cur === "全部" || groupOf(x.t) === cur).map(row).join("")
     || `<div class="wmsg" style="padding:10px 8px">这个分组还没有股票：在上面输入代码点 ＋ 就会加到这里</div>`;
   const missing = rows.filter(x => x.px == null).map(x => x.t);
@@ -1563,6 +1564,7 @@ function newGroup(){
   if (!g || ["全部", "不分组"].includes(g) || wGroups.includes(g)) return;
   wGroups.push(g); LS.set("wTab", g); saveGroups(); renderWatch();
 }
+document.addEventListener("click", () => { const m = $("wMenu"); if (m) m.classList.remove("open"); });   // 点别处收起 ＋ 菜单
 function editGroup(g){   // 一个“编辑”：改名字就是改名；把名字清空再确定 = 删除这个分组
   const n = prompt(`编辑分组“${g}”\n改名：输入新名字\n删除：清空后点确定（里面的股票不再属于任何分组，在“全部”里还能看到）`, g);
   if (n === null) return;
