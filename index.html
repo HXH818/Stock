@@ -37,8 +37,9 @@
   .tabs button.on{color:#111;border-bottom-color:#2962ff}
   .pane{display:none;flex:1;flex-direction:column;min-height:0;padding:8px}
   .pane.on{display:flex}
-  #wList{flex:0 1 auto;overflow-y:auto;scrollbar-gutter:stable}   /* 三列固定等宽，并预留滚动条位置：切换分组时各列宽度不变 */
-  .whead{scrollbar-gutter:stable;overflow-y:hidden}
+  #wList{flex:0 1 auto;overflow-y:auto}   /* 三列固定等宽：切换分组时各列宽度不变 */
+  #wPick{display:none;position:fixed;z-index:30;background:#fff;border:1px solid #e5e7eb;border-radius:6px;box-shadow:0 4px 12px rgba(0,0,0,.08);min-width:100px;padding:4px 0}
+  #wPick div{padding:6px 12px;font-size:12px;cursor:pointer;white-space:nowrap} #wPick div:hover{background:#f3f4f6} #wPick div.cur{color:#2962ff;font-weight:600}
   .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
   .chip{background:#f1f3f6;border-radius:4px;display:flex;align-items:center}
   .chip button{background:none;border:0;color:#222;cursor:pointer;padding:5px 4px 5px 9px;font-size:13px}
@@ -48,7 +49,7 @@
   .wadd button{border:1px solid #d1d5db;background:#f3f4f6;border-radius:4px;cursor:pointer;padding:0 10px}
   .whead,.wrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);align-items:center;text-align:center;font-size:13px;padding:6px 0;position:relative}
   .whead span:first-child,.wrow b{text-align:left;padding-left:8px}
-  .whead span:nth-child(3),.wrow > span:nth-of-type(2){text-align:right;padding-right:8px}   /* 涨跌% 靠右 */
+  .whead span:nth-child(3),.wrow > span:nth-of-type(2){text-align:right;padding-right:2px}   /* 涨跌% 靠右 */
   .whead{color:#888;font-size:12px;border-bottom:1px solid #e5e7eb}
   .wrow{border-bottom:1px solid #f3f4f6;cursor:pointer} .wrow:hover{background:#f7f8fa}
   .wtabs{display:flex;flex-wrap:wrap;gap:4px;margin:2px 0 6px} .wtabs button{border:1px solid #e5e7eb;background:#fff;border-radius:6px;padding:2px 7px;font-size:12px;cursor:pointer;color:#374151}
@@ -1530,7 +1531,7 @@ async function renderWatch(){
   const row = x => `<div class="wrow" onclick="openChart('${x.t}')"><b>${x.t}</b>
     ${x.px == null ? '<span style="color:#bbb">—</span><span style="color:#bbb">生成中</span>'
       : `<span>${x.px.toFixed(2)}</span><span class="${x.pct >= 0 ? "bull" : "bear"}">${x.pct >= 0 ? "+" : ""}${x.pct.toFixed(2)}%</span>`}
-    <span class="g" title="移到其他分组" onclick="event.stopPropagation();moveSym('${x.t}')">⇄</span>
+    <span class="g" title="加到分组" onclick="event.stopPropagation();moveSym('${x.t}', this)">⇄</span>
     <span class="x" title="移除" onclick="event.stopPropagation();removeSym('${x.t}')">✕</span></div>`;
   // 分组像标签页一样排在上面：各个分组 → 全部；点一下只看这一组（记住上次选的）
   const groupOf = t => wGroups.includes(wGroupOf[t]) ? wGroupOf[t] : "其他";
@@ -1565,7 +1566,7 @@ function newGroup(){
   if (!g || ["全部", "不分组"].includes(g) || wGroups.includes(g)) return;
   wGroups.push(g); LS.set("wTab", g); saveGroups(); renderWatch();
 }
-document.addEventListener("click", () => { const m = $("wMenu"); if (m) m.classList.remove("open"); });   // 点别处收起 ＋ 菜单
+document.addEventListener("click", () => { const m = $("wMenu"); if (m) m.classList.remove("open"); const p = $("wPick"); if (p) p.style.display = "none"; });   // 点别处收起菜单
 function editGroup(g){   // 一个“编辑”：改名字就是改名；把名字清空再确定 = 删除这个分组
   const n = prompt(`编辑分组“${g}”\n改名：输入新名字\n删除：清空后点确定（里面的股票不再属于任何分组，在“全部”里还能看到）`, g);
   if (n === null) return;
@@ -1585,13 +1586,14 @@ function delGroup(g, sure){
   Object.keys(wGroupOf).forEach(t => { if (wGroupOf[t] === g) delete wGroupOf[t]; });
   LS.set("wTab", "全部"); saveGroups(); renderWatch();
 }
-function moveSym(t){
-  const names = ["不分组", ...wGroups];
-  const cur = wGroups.includes(wGroupOf[t]) ? wGroupOf[t] : "不分组";
-  const pick = prompt(`把 ${t} 移到哪个分组？输入序号：\n` + names.map((g, i) => `${i + 1}. ${g}${g === cur ? "（当前）" : ""}`).join("\n"));
-  const g = names[parseInt(pick, 10) - 1]; if (!g) return;
-  if (g === "不分组") delete wGroupOf[t]; else wGroupOf[t] = g; saveGroups(); renderWatch();
+function moveSym(t, el){   // 点 ⇄：弹出分组名，点哪个就加到哪个（再点当前分组 = 从分组里拿出来）
+  let pk = $("wPick"); if (!pk) { pk = document.createElement("div"); pk.id = "wPick"; document.body.appendChild(pk); }
+  if (!wGroups.length) { pk.innerHTML = `<div onclick="newGroup()">还没有分组，点这里新建</div>`; }
+  else pk.innerHTML = wGroups.map(g => `<div class="${wGroupOf[t] === g ? "cur" : ""}" onclick="pickGroup('${t}','${g}')">${wGroupOf[t] === g ? "✓ " : ""}${g}</div>`).join("");
+  const r = el.getBoundingClientRect(); pk.style.display = "block";
+  pk.style.top = (r.bottom + 4) + "px"; pk.style.left = Math.max(4, r.right - pk.offsetWidth) + "px";
 }
+function pickGroup(t, g){ if (wGroupOf[t] === g) delete wGroupOf[t]; else wGroupOf[t] = g; saveGroups(); renderWatch(); $("wPick").style.display = "none"; }
 function removeSym(t){ watch = watch.filter(x => x !== t); save(); renderWatch(); syncHoldings(); ghUntrack(t).catch(() => {}); }
 setInterval(renderWatch, 5 * 60 * 1000);   // 每 5 分钟刷新一次
 // 打开网页时确认本机用到的代码都在 tracked.txt 里（另一台设备删掉、这台还在用的，会自动加回去）
