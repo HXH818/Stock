@@ -6,7 +6,7 @@
 #     中大盘质量参差，只列 ≥ 100 万美元的买入，或 90 天内 ≥ 3 位内部人买入的公司
 #   只算交易代码 P（公开市场或私下认购买入）；期权行权、股票奖励、赠与都不算
 #   大额：金额 ≥ 100 万美元，或者金额 ≥ 10 万美元且占他原有持股 ≥ 10%（或者新建仓）
-#   集体：同一家公司 90 天内 ≥ 2 位内部人买入（每笔 ≥ 1 万美元）
+#   集体：同一家公司 90 天内 ≥ 2 位内部人买入（每笔 ≥ 5 万美元）
 #   另外：90 天内 ≥ 3 位内部人买入的公司，每笔都列出来，金额小也列（多人同时出手本身就是信号）
 #   SEC 要求请求里带联系方式：GitHub Secret SEC_EMAIL；每秒最多 10 个请求
 #   由 bbi.py 调用：每天凌晨 3 点以后读一遍前一天的完整目录；
@@ -19,13 +19,13 @@ import requests
 import yfinance as yf
 from earnings import load, tracked, growth_list, us_list, BIG, TZ
 
-VER = 14                                                      # 输出格式版本：改了就重新生成 insider.json
+VER = 15                                                      # 输出格式版本：改了就重新生成 insider.json
 CACHE_VER = 2                                                # 缓存版本：改了才重新下载 90 天的申报
 DAYS = 90
 MIN_VALUE, MIN_PCT, MIN_PCT_VALUE = 1e6, 0.10, 1e5
 MIN_MID = 2e9                                                # 中大盘：市值下限 20 亿美元
 TIME_LIMIT = 15 * 60                                         # 每次运行最多下载 15 分钟，没补完的下次接着补
-MIN_CLUSTER_VALUE = 1e4                                      # 算集体买入时，每笔至少 1 万美元
+MIN_CLUSTER_VALUE = 5e4                                      # 每笔至少 5 万美元：更小的买入不列出、也不算集体
 POS = [("chief executive", "CEO"), ("ceo", "CEO"), ("chief financial", "CFO"), ("cfo", "CFO"), ("chief operating", "COO"),
        ("coo", "COO"), ("chief technology", "CTO"), ("cto", "CTO"), ("vice president", "副总裁"), ("evp", "副总裁"), ("svp", "副总裁"),
        ("president", "总裁"), ("chairman", "董事长"), ("chair", "董事长"), ("general counsel", "法务总监"), ("chief legal", "法务总监"), ("chief accounting", "首席会计官"), ("founder", "创始人")]
@@ -322,7 +322,7 @@ def main():
         except Exception: pass
     for r in big:
         r.update({**names.get(r["t"], {"name": r["t"], "sector": ""}), "cats": cats[r["t"]], "last": last.get(r["t"]),
-                  "cluster": len(people.get(r["t"], ())) >= 2})
+                  "cluster": len(people.get(r["t"], ())) if len(people.get(r["t"], ())) >= 2 else 0})   # 90 天内几位内部人买入（≥ 2 才标）
     big.sort(key=lambda r: (r["date"], r["value"]), reverse=True)
     out = {"ver": VER, "run_date": today, "pending": len(bf_ciks), "missing": sorted(set(missing)), "updated": now.strftime("%Y-%m-%d %H:%M") + " 美东", "n": len(cats), "days": DAYS, "buys": big}
     with open("insider.json", "w", encoding="utf-8") as f:
