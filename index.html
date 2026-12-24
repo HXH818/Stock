@@ -48,6 +48,9 @@
   .whead span:first-child,.wrow b{text-align:left;padding-left:8px}
   .whead{color:#888;font-size:12px;border-bottom:1px solid #e5e7eb}
   .wrow{border-bottom:1px solid #f3f4f6;cursor:pointer} .wrow:hover{background:#f7f8fa}
+  .wgrp{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#374151;background:#f3f4f6;padding:5px 8px;margin-top:6px;cursor:pointer;border-radius:4px}
+  .wgrp .n{color:#999;font-weight:400} .wgrp .act{margin-left:auto;color:#bbb;font-weight:400;visibility:hidden} .wgrp:hover .act{visibility:visible} .wgrp .act span:hover{color:#2962ff}
+  .wrow .g{position:absolute;right:22px;top:50%;transform:translateY(-50%);font-size:11px;color:#bbb;background:#f7f8fa;padding:2px 4px;visibility:hidden} .wrow:hover .g{visibility:visible} .wrow .g:hover{color:#2962ff}
   .wrow b{font-weight:600} .wrow .x{position:absolute;right:0;top:50%;transform:translateY(-50%);font-size:11px;color:#bbb;background:#f7f8fa;padding:2px 4px;visibility:hidden} .wrow:hover .x{visibility:visible} .wrow .x:hover{color:#f23645}
   .wmsg{color:#888;font-size:11px;margin-top:6px;line-height:1.6}
   .add{background:#f3f4f6;border:1px solid #d1d5db;color:#333;padding:6px;border-radius:4px;cursor:pointer;margin-bottom:8px}
@@ -352,7 +355,7 @@
     <div class="view" id="v-bbi">
       <div class="bchead"><b id="bcT"></b><span id="bcTF"></span><span id="bcInfo"></span><a id="bcTV">TradingView →</a></div>
       <div id="bc"></div>
-      <div class="bclegend"><span id="bcLegBBI">BBI：<span style="color:#089981">━ 偏多</span> <span style="color:#f23645">━ 偏空</span>　</span><span style="color:#2962ff">━ DIF</span>　<span style="color:#e91e63">━ DEA</span>　MACD(12,26,9)　<span style="color:#089981">↑ 底背离</span>　<span style="color:#f23645">↓ 顶背离</span>（虚线连两个低点 / 高点）</div>
+      <div class="bclegend"><span id="bcLegBBI">BBI：<span style="color:#089981">━ 偏多</span> <span style="color:#f23645">━ 偏空</span>　<span style="color:#111">━ EMA5</span>　</span><span style="color:#2962ff">━ DIF</span>　<span style="color:#e91e63">━ DEA</span>　MACD(12,26,9)　<span style="color:#089981">↑ 底背离</span>　<span style="color:#f23645">↓ 顶背离</span>（虚线连两个低点 / 高点）</div>
     </div>
     <div class="view" id="v-stock">
       <div id="chart"></div>
@@ -377,7 +380,8 @@
       <button data-pane="watch" class="on">关注</button>
     </div>
     <div class="pane on" id="p-watch">
-      <div class="wadd"><input id="wIn" placeholder="输入代码，如 NVDA" onkeydown="if(event.key==='Enter')addSym(this.value)"><button onclick="addSym($('wIn').value)">＋</button></div>
+      <div class="wadd"><input id="wIn" placeholder="输入代码，如 NVDA" onkeydown="if(event.key==='Enter')addSym(this.value)"><select id="wGrp" title="加到哪个分组" style="max-width:76px;border:1px solid #d1d5db;border-radius:4px;font-size:12px"></select><button onclick="addSym($('wIn').value)">＋</button></div>
+      <div style="text-align:right;font-size:12px;margin:-4px 0 4px"><a onclick="newGroup()" style="color:#2962ff;cursor:pointer">＋ 新建分组</a></div>
       <div class="whead"><span>代码</span><span>价格</span><span>涨跌%</span></div>
       <div id="wList"></div>
       <div id="wMsg" class="wmsg"></div>
@@ -875,6 +879,10 @@ function drawBBI(d){
   // BBI 线按多空着色：收盘价 > BBI 为绿，< BBI 为红（VIX 不画）
   if (!d.nobbi) lwChart.addSeries(L.LineSeries, {color:"#089981", lineWidth:2, priceLineVisible:false, crosshairMarkerVisible:false})
     .setData(T.map((t, i) => bbi[i] == null ? {time:t} : {time:t, value:bbi[i], color: d.c[i] > bbi[i] ? "#089981" : "#f23645"}));
+  // EMA5：收盘价 5 日指数均线，e = 收盘 × 2/6 + 前一个 e × 4/6（黑色细线）
+  if (!d.nobbi) { const e5 = emaA(d.c, 5);
+    lwChart.addSeries(L.LineSeries, {color:"#111111", lineWidth:1, priceLineVisible:false, lastValueVisible:false, crosshairMarkerVisible:false})
+      .setData(T.map((t, i) => i < 4 ? {time:t} : {time:t, value:e5[i]})); }
   // MACD(12,26,9)：DIF = EMA12 − EMA26，DEA = EMA9(DIF)，柱 = 2 × (DIF − DEA)
   const e12 = emaA(d.c,12), e26 = emaA(d.c,26), dif = e12.map((x, i) => x - e26[i]), dea = emaA(dif, 9);
   const S = 34, pick = (arr, f) => T.map((t, i) => i < S ? {time:t} : f(t, arr[i], i));
@@ -1458,7 +1466,7 @@ function delHold(s, i){ const list = book(s); if (confirm(`删除 ${list[i].t} �
 function delHist(i){ if (confirm(`删除这条交易记录（${hist[i].t}）？`)) { hist.splice(i, 1); LS.set("history", hist); renderHist(); } }
 function saveTok(){ LS.set("gh_token", $("tokIn").value.trim()); LS.set("holdSynced", ""); $("tokIn").value = ""; $("tokMsg").textContent = "已保存在本机浏览器"; syncTried = false; loadHold(); }
 function exportHold(){
-  const blob = new Blob([JSON.stringify({holdings: holds, shorts, opts, history: hist, notes: LS.get("notes", {}), exported: todayNY()}, null, 1)], {type: "application/json"});
+  const blob = new Blob([JSON.stringify({holdings: holds, shorts, opts, history: hist, notes: LS.get("notes", {}), watch, wGroups, wGroupOf, exported: todayNY()}, null, 1)], {type: "application/json"});
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `持仓备份-${todayNY()}.json`; a.click();
 }
 function importHold(inp){
@@ -1468,7 +1476,9 @@ function importHold(inp){
     if (!confirm(`导入 ${j.holdings.length} 笔多仓、${(j.shorts || []).length} 笔空仓、${(j.opts || []).length} 笔期权、${(j.history || []).length} 笔交易历史，会覆盖本机现有记录，继续？`)) return;
     opts = mergeOpts(j.opts || []); LS.set("opts", opts);
     setBook("S", mergeHolds(j.shorts || [])); holds = mergeHolds(j.holdings); hist = j.history || []; LS.set("holdings", holds); LS.set("history", hist); if (j.notes) LS.set("notes", j.notes);
-    if (Array.isArray(j.watch) && j.watch.length) { watch = [...new Set([...watch, ...j.watch])]; save(); renderWatch(); }   // 从 GitHub 恢复的备份里带着关注列表
+    if (Array.isArray(j.wGroups)) { wGroups = [...new Set([...wGroups, ...j.wGroups])]; Object.assign(wGroupOf, j.wGroupOf || {}); saveGroups(); }
+    if (Array.isArray(j.watch) && j.watch.length) { watch = [...new Set([...watch, ...j.watch])]; save(); }
+    renderWatch();   // 从 GitHub 恢复的备份里带着关注列表
     loadHold();
   }).catch(() => alert("文件格式不对")); inp.value = "";
 }
@@ -1497,6 +1507,8 @@ $("side").onclick = e => { if (e.target.dataset.view) showView(e.target.dataset.
 /* 只显示 代码 | 价格 | 涨跌%。数据来自网站自己的 charts/{代码}.json（日线，盘中每 30 分钟更新）；
    价格 = 最新一根日线收盘（盘中为实时价），涨跌% = 价格 ÷ 昨收 − 1 */
 let watch; try { watch = JSON.parse(localStorage.getItem("watchlist")) || DEFAULT; } catch(e){ watch = DEFAULT; }
+/* 关注列表分组（只存在本机浏览器，和关注列表一样；导出备份里会带上） */
+let wGroups = LS.get("wGroups", []), wGroupOf = LS.get("wGroupOf", {}), wFold = LS.get("wFold", []);
 watch = [...new Set(watch.map(s => short(s).toUpperCase()))];
 const save = () => { try { localStorage.setItem("watchlist", JSON.stringify(watch)); } catch(e){} };
 save();
@@ -1510,10 +1522,25 @@ async function renderWatch(){
   }));
   const PIN = ["SPY", "QQQ"], pin = t => { const i = PIN.indexOf(t); return i < 0 ? 99 : i; };
   rows.sort((a, b) => pin(a.t) - pin(b.t) || (b.pct ?? -1e9) - (a.pct ?? -1e9));   // SPY、QQQ 固定在最上面，其余按涨跌% 从高到低，没有数据的排最后
-  $("wList").innerHTML = rows.map(x => `<div class="wrow" onclick="openChart('${x.t}')"><b>${x.t}</b>
+  const row = x => `<div class="wrow" onclick="openChart('${x.t}')"><b>${x.t}</b>
     ${x.px == null ? '<span style="color:#bbb">—</span><span style="color:#bbb">生成中</span>'
       : `<span>${x.px.toFixed(2)}</span><span class="${x.pct >= 0 ? "bull" : "bear"}">${x.pct >= 0 ? "+" : ""}${x.pct.toFixed(2)}%</span>`}
-    <span class="x" title="移除" onclick="event.stopPropagation();removeSym('${x.t}')">✕</span></div>`).join("");
+    <span class="g" title="移到其他分组" onclick="event.stopPropagation();moveSym('${x.t}')">⇄</span>
+    <span class="x" title="移除" onclick="event.stopPropagation();removeSym('${x.t}')">✕</span></div>`;
+  // 分组：没分组的放在“默认”；每组按上面的顺序排；点组名折叠 / 展开
+  const names = ["默认", ...wGroups.filter(g => g !== "默认")];
+  $("wGrp").innerHTML = names.map(g => `<option${g === LS.get("wGrpSel", "默认") ? " selected" : ""}>${g}</option>`).join("");
+  $("wGrp").onchange = () => LS.set("wGrpSel", $("wGrp").value);
+  const groupOf = t => wGroups.includes(wGroupOf[t]) ? wGroupOf[t] : "默认";
+  const multi = names.length > 1;
+  $("wList").innerHTML = names.map(g => {
+    const rs = rows.filter(x => groupOf(x.t) === g);
+    if (!multi) return rs.map(row).join("");
+    const shut = wFold.includes(g);
+    return `<div class="wgrp" onclick="foldGroup('${g}')">${shut ? "▸" : "▾"} ${g} <span class="n">${rs.length}</span>
+      ${g === "默认" ? "" : `<span class="act" onclick="event.stopPropagation()"><span onclick="renameGroup('${g}')" title="改名">改名</span> · <span onclick="delGroup('${g}')" title="删除分组（里面的股票回到“默认”）">删除</span></span>`}</div>`
+      + (shut ? "" : rs.map(row).join(""));
+  }).join("");
   const missing = rows.filter(x => x.px == null).map(x => x.t);
   if (missing.length && !wSynced) {   // 还没有数据的代码：自动加入 tracked.txt 并触发一次计算（和持仓用同一个令牌）
     wSynced = true;
@@ -1525,7 +1552,39 @@ async function renderWatch(){
 }
 function addSym(s){
   const t = (s || "").trim().toUpperCase().replace(/^.*:/, ""); $("wIn").value = "";
-  if (t && !watch.includes(t)) { watch.push(t); save(); wSynced = false; renderWatch(); syncHoldings(); ghTrack(t, true).catch(() => {}); }
+  if (!t) return;
+  const g = $("wGrp").value || "默认";
+  if (g === "默认") delete wGroupOf[t]; else wGroupOf[t] = g;    // 已经在列表里的，也会移到选中的分组
+  LS.set("wGroupOf", wGroupOf);
+  if (!watch.includes(t)) { watch.push(t); save(); wSynced = false; syncHoldings(); ghTrack(t, true).catch(() => {}); }
+  renderWatch();
+}
+const saveGroups = () => { LS.set("wGroups", wGroups); LS.set("wGroupOf", wGroupOf); LS.set("wFold", wFold); };
+function newGroup(){
+  const g = (prompt("新分组的名字（如：AI、加密、半导体）") || "").trim();
+  if (!g || g === "默认" || wGroups.includes(g)) return;
+  wGroups.push(g); LS.set("wGrpSel", g); saveGroups(); renderWatch();
+}
+function renameGroup(g){
+  const n = (prompt(`把“${g}”改名为`, g) || "").trim();
+  if (!n || n === g || n === "默认" || wGroups.includes(n)) return;
+  wGroups = wGroups.map(x => x === g ? n : x);
+  Object.keys(wGroupOf).forEach(t => { if (wGroupOf[t] === g) wGroupOf[t] = n; });
+  wFold = wFold.map(x => x === g ? n : x); saveGroups(); renderWatch();
+}
+function delGroup(g){
+  if (!confirm(`删除分组“${g}”？里面的股票会回到“默认”，不会从关注列表删掉`)) return;
+  wGroups = wGroups.filter(x => x !== g);
+  Object.keys(wGroupOf).forEach(t => { if (wGroupOf[t] === g) delete wGroupOf[t]; });
+  wFold = wFold.filter(x => x !== g); saveGroups(); renderWatch();
+}
+function foldGroup(g){ wFold = wFold.includes(g) ? wFold.filter(x => x !== g) : [...wFold, g]; saveGroups(); renderWatch(); }
+function moveSym(t){
+  const names = ["默认", ...wGroups];
+  const cur = wGroups.includes(wGroupOf[t]) ? wGroupOf[t] : "默认";
+  const pick = prompt(`把 ${t} 移到哪个分组？输入序号：\n` + names.map((g, i) => `${i + 1}. ${g}${g === cur ? "（当前）" : ""}`).join("\n"));
+  const g = names[parseInt(pick, 10) - 1]; if (!g) return;
+  if (g === "默认") delete wGroupOf[t]; else wGroupOf[t] = g; saveGroups(); renderWatch();
 }
 function removeSym(t){ watch = watch.filter(x => x !== t); save(); renderWatch(); syncHoldings(); ghUntrack(t).catch(() => {}); }
 setInterval(renderWatch, 5 * 60 * 1000);   // 每 5 分钟刷新一次
