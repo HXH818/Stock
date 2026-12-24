@@ -166,6 +166,7 @@
   .dir.L{background:#089981} .dir.S{background:#f23645} .dir.O{background:#8e44ad}
   .hbox select{border:1px solid #d1d5db;border-radius:4px;padding:3px 4px;font-size:13px}
   table.sc.optt{width:100%} table.sc.optt td,table.sc.optt th{padding-left:5px;padding-right:5px} table.sc.optt td.ost{white-space:normal;min-width:150px}   /* 屏幕窄时期权策略自动换行，其他列不挤 */
+  @media (min-width:1600px){ table.sc.optt td.ost{white-space:nowrap} }   /* 宽屏：期权策略一行写完；窄一些的屏幕仍自动换行，免得表格超出 */
   table.sc.hold td,table.sc.hold th{text-align:center} table.sc.hold td{padding-top:8px;padding-bottom:8px} table.sc.hold th{padding-top:8px;padding-bottom:8px} table.sc.book{table-layout:fixed;width:100%} table.sc.histt td:first-child{text-align:left}
   .stb{position:relative;width:100%;max-width:140px;height:6px;background:linear-gradient(90deg,#fde2e4 0,#fde2e4 33.3%,#d9f2ec 33.3%,#d9f2ec 100%);border-radius:3px;margin:0 auto}
   .stb .z{position:absolute;left:33.3%;top:-3px;bottom:-3px;width:1px;background:#999}
@@ -1195,6 +1196,8 @@ function moneyTag(o, spot){
   const c = good ? "#26a69a" : "#ef5350";
   return `<sup style="color:${c};font-size:11px;margin-left:3px;font-weight:600">${txt}</sup>`;
 }
+// 美式短日期：2027-03-19 → 3/19/27（期权到期日一列更窄）
+const usDate = d => { const [y, m, dd] = String(d).split("-"); return y && m && dd ? `${+m}/${+dd}/${y.slice(2)}` : d; };
 // 价内 / 价外的小字和策略最后一条腿连在一起，不单独掉到下一行（如“买$27Put 价内”）
 function glue(st, tag){
   if (!tag) return st;
@@ -1229,7 +1232,7 @@ function optTable(rows){
     const spot = (g.find(r => r.a && r.a.spot) || {}).a?.spot || (und ? und.c[und.c.length - 1] : null);
     const tCell = first ? `<td${rs}><a onclick="openChart('${o.t}')">${o.t}</a></td>` : "";
     const sCell = first ? `<td${rs}>${spot ? usd1(spot) : "—"}</td><td${rs}>${bbiCell(und ? bbiStat(und.c) : null, "天", false)}</td><td${rs}>${haNow(und)}</td><td${rs}>${macdNow(und && und.c)}</td>` : "";
-    const head5 = `${tCell}<td class="ost" style="text-align:left">${glue(st, moneyTag(o, spot))}</td><td>${o.exp}</td><td>${a ? a.dte : dteOf(o.exp)}</td>
+    const head5 = `${tCell}<td class="ost" style="text-align:left">${glue(st.replace(/\$/g, ""), moneyTag(o, spot))}</td><td title="${o.exp}">${usDate(o.exp)}</td><td>${a ? a.dte : dteOf(o.exp)}</td>
       <td>${o.qty}</td><td>${usd0(o.price * 100)} ${T.debit ? "付" : "收"}</td>`;   // 每张金额 = 每股 × 100
     const btn = `<button class="mini" onclick="sellOpt(${i}, ${a ? a.val.toFixed(2) : o.price})">平仓</button><button class="mini" style="color:#999" onclick="delOpt(${i})">删除</button>`;
     if (!a) return `<tr>${head5}<td colspan="4" class="note" style="margin:0">报价生成中…（约 1–2 分钟后刷新）</td>${sCell}<td></td><td>${btn}</td></tr>`;
