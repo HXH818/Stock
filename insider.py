@@ -19,7 +19,7 @@ import requests
 import yfinance as yf
 from earnings import load, tracked, growth_list, us_list, BIG, TZ
 
-VER = 15                                                      # 输出格式版本：改了就重新生成 insider.json
+VER = 16                                                      # 输出格式版本：改了就重新生成 insider.json
 CACHE_VER = 2                                                # 缓存版本：改了才重新下载 90 天的申报
 DAYS = 90
 MIN_VALUE, MIN_PCT, MIN_PCT_VALUE = 1e6, 0.10, 1e5
@@ -285,7 +285,21 @@ def main():
                    "rows": rows}, f, ensure_ascii=False)
 
     # 大额筛选 + 集体 + 现价
-    mine = [r for r in rows if r["t"] in cats and r["value"] >= MIN_CLUSTER_VALUE]
+    # 同一个人同一天的几份申报（用不同账户分别买，各报一份）合并成一笔：股数、金额相加，成交价取加权平均
+    sd = {}
+    for r in rows:
+        if r["t"] in cats: sd.setdefault((r["t"], r["who"], r["date"]), []).append(r)
+    def one(rs):
+        if len(rs) == 1: return rs[0]
+        sh, val = sum(r["shares"] for r in rs), sum(r["value"] for r in rs)
+        holds = [round(r["shares"] / r["pct"] + r["shares"]) if r.get("pct") else (r["shares"] if r.get("new") else None) for r in rs]
+        hold = sum(holds) if None not in holds else None
+        top = max(rs, key=lambda r: r["value"])
+        return {**top, "shares": sh, "value": val, "price": round(val / sh, 2) if sh else top["price"],
+                "pct": (sh / (hold - sh)) if hold and hold > sh else None, "new": bool(hold) and hold == sh,
+                "indirect": sorted({x for r in rs for x in r["indirect"]}), "plan": any(r["plan"] for r in rs),
+                "filed": max(r.get("filed") or "" for r in rs), "merged": len(rs)}
+    mine = [m for m in (one(rs) for rs in sd.values()) if m["value"] >= MIN_CLUSTER_VALUE]
     people = {}                                              # 每家公司 90 天内买入的内部人
     for r in mine: people.setdefault(r["t"], set()).add(r["who"])
     midonly = lambda t: cats[t] == ["中大盘"]                  # 中大盘：只看 ≥ 100 万美元或 ≥ 3 人买入
