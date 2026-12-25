@@ -718,7 +718,7 @@ async function loadDigest(){
   // 大盘：VIX + ES / NQ 的日线、4H
   const dir = (x, u) => x ? `<b class="${x.bull ? "bull" : "bear"}">${x.bull ? "偏多" : "偏空"}</b> ${x.pct > 0 ? "+" : ""}${x.pct}%（${x.bars} ${u}）` : "—";
   let h = `<h2 class="hh" style="margin:0 4px 2px"><small style="margin-left:0;color:#111">${dt ? dt.updated : ""}</small></h2>`;
-  if (dt) h += `<div class="box" style="font-size:14px;line-height:2"><h3 ${go("home")}>大盘 ›</h3>
+  if (dt) h += `<div class="box" style="font-size:14px;line-height:2"><h3 ${go("home")}>今日大盘</h3>
     ${dt.vix ? `VIX <b>${dt.vix.value}</b>（<span class="${dt.vix.chg > 0 ? "bear" : "bull"}">${dt.vix.chg > 0 ? "+" : ""}${dt.vix.pct}%</span>）<br>` : ""}
     ${dt.items.map(it => `${it.name}：日线 ${dir(it.d1, "天")} ｜ 4H ${dir(it.h4, "根")}`).join("<br>")}</div>`;
   h += `<div class="edate">信号共振<small>最近 7 天（约 5 个交易日）同一只股票出现 2 种以上信号${cr ? " ｜ " + cr.updated : ""}</small></div>`;
@@ -732,7 +732,7 @@ async function loadDigest(){
         <td>${c ? catTag(c, r.t) : ""}</td></tr>`; }).join("")}</tbody></table>`
     : `<p class="note" style="margin:6px 4px">最近 7 天没有同时出现 2 种信号的股票。</p>`;
   // 各页面的重点
-  const box = (title, v, items) => `<div class="box"><h3 ${go(v)}>${title} ›</h3>${items.length ? items.map(x => `<div style="line-height:1.8;font-size:14px">${x}</div>`).join("") : '<div class="note">无</div>'}</div>`;
+  const box = (title, v, items) => `<div class="box"><h3 ${go(v)} title="点击打开这个页面">${title}</h3>${items.length ? items.map(x => `<div style="line-height:1.8;font-size:14px">${x}</div>`).join("") : '<div class="note">无</div>'}</div>`;
   let vd = vo && (vo.rows.length ? {date: vo.date, rows: vo.rows} : (vo.days || []).find(x => x.rows.length));
   const vItems = vd ? vd.rows.slice(0, 5).map(r => `${tk(r.t)} ${r.x}倍 <span class="${r.pct > 0 ? "bull" : "bear"}">${r.pct > 0 ? "+" : ""}${r.pct}%</span>`) : [];
   const buys = ins ? ins.buys.filter(b => b.filed === ins.buys.reduce((m, x) => x.filed > m ? x.filed : m, "")) : [];
@@ -748,11 +748,11 @@ async function loadDigest(){
   const dvRows = dv ? [...dv.rows].sort((a, b) => (b.date || "").localeCompare(a.date || "")) : [];
   const dItems = dvRows.slice(0, 6).map(r => `${tk(r.t)} <span style="color:${col(r.bottom ? "多" : "空")}">${r.bottom ? "底背离" : "顶背离"}</span> ${(r.date || "").slice(5)}`);
   h += `<div class="duo" style="grid-template-columns:repeat(5,1fr);margin-top:10px">
-    ${box(`放量${vd ? " · " + vd.date.slice(5) : ""}`, "vol", vItems)}
-    ${box(`内部人买入${buys.length ? " · " + buys[0].filed.slice(5) : ""}`, "ins", iItems)}
+    ${box(`放量异动${vd ? " · " + vd.date.slice(5) : ""}`, "vol", vItems)}
+    ${box(`内部交易${buys.length ? " · " + buys[0].filed.slice(5) : ""}`, "ins", iItems)}
     ${box(`期权异动${uo ? " · " + uo.updated.slice(5, 10) : ""}`, "uoa", uItems)}
-    ${box("背离", "div", dItems)}
-    ${box(`财报${next ? " · " + next.slice(5) : ""}`, "earn", eItems.slice(0, 8))}</div>`;
+    ${box("价格背离", "div", dItems)}
+    ${box(`财报前瞻${next ? " · " + next.slice(5) : ""}`, "earn", eItems.slice(0, 8))}</div>`;
   $("digest").innerHTML = h;
 }
 
