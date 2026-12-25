@@ -19,10 +19,11 @@
   .search input{background:none;border:0;color:#111;width:200px;outline:none;font-size:14px}
   .search button{background:none;border:0;color:#666;cursor:pointer;font-size:16px}
   .recbtn{background:#2962ff;border:0;color:#fff;padding:4px 12px;border-radius:6px;cursor:pointer}
-  .main{flex:1;display:grid;grid-template-columns:108px 1fr 242px;min-height:0}
+  .main{flex:1;display:grid;grid-template-columns:132px 1fr 242px;min-height:0}
   .side{border-right:1px solid #e5e7eb;padding:12px 6px;overflow:auto}
   .side .cap{font-size:12px;color:#999;margin:6px 10px}
-  .side button{display:block;width:100%;text-align:left;background:none;border:0;color:#333;font-size:15px;padding:10px 12px;border-radius:6px;cursor:pointer}
+  .side button{display:flex;align-items:center;gap:9px;width:100%;text-align:left;background:none;border:0;color:#333;font-size:15px;padding:9px 10px;border-radius:6px;cursor:pointer}
+  .side button svg{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
   .side button.on{background:#e8eefc;color:#2962ff;font-weight:600}
   .side .sep{border-top:1px solid #2962ff;margin:8px 10px}
   .side .grp{font-size:13px;color:#999;padding:10px 12px 2px;cursor:default}
@@ -1574,7 +1575,25 @@ function showView(v){
   loaded[v] = true;
   if (document.querySelector(`#side button[data-view="${v}"]`)) try { sessionStorage.setItem("view", v); } catch(e){}   // 记住当前页面，F5 刷新后回到这里
 }
-$("side").onclick = e => { if (e.target.dataset.view) showView(e.target.dataset.view); };
+$("side").onclick = e => { const b = e.target.closest("button[data-view]"); if (b) showView(b.dataset.view); };
+// 左栏图标（细线，颜色跟文字一样；选中时变蓝）
+const ICONS = {
+  digest: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM9 11h6M9 15h4"/>',
+  home:   '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+  sector: '<path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/>',
+  theme:  '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/>',
+  vol:    '<path d="M3 20h18M6 20v-5M10 20v-3M14 20V4M18 20v-7"/>',
+  ins:    '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/>',
+  uoa:    '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+  div:    '<path d="M3 12h6l9-7M9 12l9 7M14 5h4v4M14 19h4v-4"/>',
+  screen: '<path d="M3 4h18l-7 8v6l-4 2v-8z"/>',
+  earn:   '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h7"/>',
+  cal:    '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  hold:   '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18"/>',
+  videos: '<circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l6-3.5z"/>'
+};
+document.querySelectorAll("#side button[data-view]").forEach(b => { const ic = ICONS[b.dataset.view];
+  if (ic) b.insertAdjacentHTML("afterbegin", `<svg viewBox="0 0 24 24">${ic}</svg>`); });
 
 /* 右侧：我的关注 */
 /* 只显示 代码 | 价格 | 涨跌%。数据来自网站自己的 charts/{代码}.json（日线，盘中每 30 分钟更新）；
