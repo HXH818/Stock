@@ -352,7 +352,7 @@ def main():
     #   增发 / 私下转让看申报脚注：新申报解析时就有；以前缓存的按网址补查一次（结果存 insider_flags.json，每次最多补 40 份）
     fc, n_chk = load("insider_flags.json", {}), 0
     for r in big:
-        if r.get("group") or ("offer" in r and "private" in r): continue
+        if r.get("group") or (r.get("offer") is not None and r.get("private") is not None): continue   # 两个标记都已知（None = 还没查过）
         if r["url"] in fc: r.update(fc[r["url"]]); continue
         if n_chk >= 40 or time.time() - t0 > TIME_LIMIT: continue
         try:

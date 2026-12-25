@@ -856,7 +856,7 @@ async function loadIns(){
    内部人买入 ≥ 1000 万美元：整行浅绿底加粗 */
 const insRole = r => r.pos === "大股东(≥10%)" ? "大股东" : r.pos;
 const insHolder = r => r.pos === "大股东(≥10%)";
-const insBig = r => !insHolder(r) && r.value >= 1e7;
+const insBig = r => !insHolder(r) && r.value >= 9.995e6;     // 显示出来是"1000万"及以上的都算（如 DMRA 9,999,990 美元）
 function insToggle(ev, t){                                   // 点这家公司那一行：展开 / 收起它的其他买入（点日期、代码等链接时不展开）
   if (ev && ev.target.closest("a, .ecat")) return;
   const rows = document.querySelectorAll(`#insBody tr[data-sub="${t}"]`), show = rows[0] && rows[0].style.display === "none";
