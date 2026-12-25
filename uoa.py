@@ -49,13 +49,18 @@ def scan(t, today):
     if len(h) < 30: return [], None
     spot = float(h["Close"].iloc[-1])
     st = summarize(h["Close"]); sig, age = ha_signal(h)
-    info = {"t": t, "spot": round(spot, 2), "bull": st["bull"], "pct": st["pct"], "sig": sig, "sig_age": age, "call": 0, "put": 0}
+    info = {"t": t, "spot": round(spot, 2), "bull": st["bull"], "pct": st["pct"], "sig": sig, "sig_age": age, "call": 0, "put": 0, "tot": 0}
     rows = []
-    for e in tk.options[:MAX_EXP]:
+    # 一周有好几个到期日的（SPY、QQQ 等几乎天天到期）：每周只取最后一个（通常是周五），否则最近 6 个只覆盖一个多星期
+    wk = {}
+    for e in tk.options: wk[pd.Timestamp(e).isocalendar()[:2]] = e
+    exps = sorted(wk.values()) if len(wk) < len(tk.options) else list(tk.options)
+    for e in exps[:MAX_EXP]:
         dte = (pd.Timestamp(e) - pd.Timestamp(today)).days
         if dte > MAX_DAYS: break
         ch = tk.option_chain(e)
         for kind, df in (("call", ch.calls), ("put", ch.puts)):
+            info["tot"] += int(sum(num(v) for v in df["volume"]))         # 这几个到期日的期权总成交（看“成交暴增”用）
             for r in df.itertuples():
                 k, vol, oi, last = num(r.strike), num(r.volume), num(r.openInterest), num(r.lastPrice)
                 prem = vol * last * 100
@@ -87,14 +92,27 @@ def main():
         print("期权异动：这次不需要扫描"); return
     today = now.strftime("%Y-%m-%d")
     names = list(dict.fromkeys(CORE + tracked()))
-    rows, summ = [], []
+    rows, summ, tots = [], [], {}
     for t in names:
         try:
             r, info = scan(t, today)
         except Exception as e:
             print("期权异动失败:", t, type(e).__name__); continue
         rows += r
+        if info: tots[t] = info["tot"]
         if r: summ.append(info)
+    # 期权成交暴增：今天（到目前为止）的期权总成交 ≥ 平时（前 20 个扫描日的平均）3 倍，且 ≥ 2 万张；至少要有 5 天记录才判断
+    vh = load("uoa_vol.json", {})
+    surge = []
+    for t, v in tots.items():
+        past = [x for d, x in sorted(vh.get(t, {}).items()) if d < today][-20:]
+        if len(past) >= 5 and v >= 20000:
+            avg = sum(past) / len(past)
+            if avg > 0 and v >= 3 * avg: surge.append({"t": t, "vol": v, "avg": round(avg), "x": round(v / avg, 1)})
+        vh.setdefault(t, {})[today] = v
+        vh[t] = dict(sorted(vh[t].items())[-25:])
+    with open("uoa_vol.json", "w", encoding="utf-8") as f: json.dump(vh, f)
+    surge.sort(key=lambda x: -x["x"])
     # 连续出现：最近 3 个扫描日里出现过 ≥ 2 天
     hist = load("uoa_hist.json", {})
     hist[today] = sorted({x["t"] for x in rows})
@@ -105,7 +123,7 @@ def main():
     with open("uoa_hist.json", "w", encoding="utf-8") as f: json.dump(hist, f)
     rows.sort(key=lambda x: -x["x"])
     summ.sort(key=lambda s: -(s["call"] + s["put"]))
-    out = {"updated": now.strftime("%Y-%m-%d %H:%M") + " 美东", "ts": now.isoformat(), "n": len(names), "summary": summ, "rows": rows[:150]}
+    out = {"updated": now.strftime("%Y-%m-%d %H:%M") + " 美东", "ts": now.isoformat(), "n": len(names), "summary": summ, "surge": surge, "rows": rows[:150]}
     with open("uoa.json", "w", encoding="utf-8") as f: json.dump(out, f, ensure_ascii=False)
     print(f"期权异动完成：扫描 {len(names)} 只，异动合约 {len(rows)} 个")
 
