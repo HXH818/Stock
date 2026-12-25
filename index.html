@@ -716,25 +716,29 @@ async function loadDigest(){
   const rows = (cr && cr.rows) || [];
   const W = [7, 16, 7, 6, 45, 9, 10];
   // 大盘：VIX + ES / NQ 的日线、4H
-  const dir = (x, u) => x ? `<b class="${x.bull ? "bull" : "bear"}">${x.bull ? "偏多" : "偏空"}</b> ${x.pct > 0 ? "+" : ""}${x.pct}%（${x.bars} ${u}）` : "—";
+  // 每一段单独一格，两行上下对齐
+  const dir = (x, u) => x ? `<b class="${x.bull ? "bull" : "bear"}">${x.bull ? "偏多" : "偏空"}</b><span>${x.pct > 0 ? "+" : ""}${x.pct}%</span><span>${x.bars} ${u}</span>` : "<span>—</span><span></span><span></span>";
   let h = `<h2 class="hh" style="margin:0 4px 2px"><small style="margin-left:0;color:#111">${dt ? dt.updated : ""}</small></h2>`;
   if (dt) h += `<div class="box" style="font-size:14px;line-height:2"><h3 ${go("home")}>当前大盘</h3>
     ${dt.vix ? (z => `VIX <b style="color:${z[3]}">${dt.vix.value}</b>（<span class="${dt.vix.chg > 0 ? "bear" : "bull"}">${dt.vix.chg > 0 ? "+" : ""}${dt.vix.pct}%</span>）<b style="color:${z[3]}">${z[2]}</b><br>`)(VZ.find(z => dt.vix.value <= z[1]) || VZ[3]) : ""}
-    ${dt.items.map(it => `${it.name}：日线 ${dir(it.d1, "天")} ｜ 4H ${dir(it.h4, "根")}`).join("<br>")}</div>`;
+    <div style="display:inline-grid;grid-template-columns:repeat(10,max-content);column-gap:14px">${dt.items.map(it =>
+      `<span>${it.name.replace(/（.*?）/g, "")}:</span><span>日线</span>${dir(it.d1, "天")}<span style="color:#ccc">|</span><span>4H</span>${dir(it.h4, "根")}`).join("")}</div></div>`;
   h += `<div class="edate">信号共振<small>最近 7 天（约 5 个交易日）同一只股票出现 2 种以上信号${cr ? " ｜ " + cr.updated : ""}</small></div>`;
   h += rows.length ? `<table class="sc etab earnt" style="table-layout:fixed"><colgroup>${W.map(w => `<col style="width:${w}%">`).join("")}</colgroup>
-    <thead><tr><th>代码</th><th>名称</th><th>方向</th><th>几种</th><th>信号（最新在前）</th><th>日线</th><th>类别</th></tr></thead><tbody>${rows.map(r => {
+    <thead><tr><th>代码</th><th>名称</th><th>方向</th><th>几种</th><th>信号</th><th>日线</th><th>类别</th></tr></thead><tbody>${rows.map(r => {
       const b = r.bbi, c = r.cats.includes("持仓/关注") && catTag("持仓/关注", r.t) ? "持仓/关注" : r.cats[0];
       return `<tr><td>${tk(r.t)}</td><td title="${r.name}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r.name}</td>
         <td style="color:${col(r.dir)};font-weight:600">${r.dir === "分歧" ? "多空分歧" : "偏" + r.dir}</td><td>${r.n}</td>
-        <td style="text-align:left;white-space:normal;overflow:visible">${r.sigs.map(x => `<span style="display:inline-block;margin:1px 8px 1px 0;white-space:nowrap"><b style="color:${col(x.d)}">${x.k}</b> ${x.date.slice(5)} ${x.txt}</span>`).join("")}</td>
+        <td style="text-align:center;white-space:normal;overflow:visible">${r.sigs.map(x => `<span style="display:inline-block;margin:1px 5px;white-space:nowrap"><b style="color:${col(x.d)}">${x.k}</b> ${x.date.slice(5)} ${x.txt}</span>`).join("")}</td>
         <td>${b && b.pct != null ? `<span class="${b.bull ? "bull" : "bear"}">${b.bull ? "▲" : "▼"} ${b.pct > 0 ? "+" : ""}${b.pct}%</span>` : "—"}</td>
         <td>${c ? catTag(c, r.t) : ""}</td></tr>`; }).join("")}</tbody></table>`
     : `<p class="note" style="margin:6px 4px">最近 7 天没有同时出现 2 种信号的股票。</p>`;
   // 各页面的重点
-  // 每条分成几段（代码 / 数字 / 数字），宽度平均分；第一段（代码）和最后一段左对齐，中间的居中
-  const box = (title, v, items) => `<div class="box"><h3 ${v ? go(v) + ' title="点击打开这个页面"' : ""}>${title}</h3>${items.length ? items.map(x =>
-    `<div style="display:grid;grid-template-columns:repeat(${x.length},1fr);line-height:1.8;font-size:14px">${x.map((y, i) => `<span style="text-align:${i === 0 || i === x.length - 1 ? "left" : "center"}">${y}</span>`).join("")}</div>`).join("") : '<div class="note">无</div>'}</div>`;
+  // 每条分成几段（代码 / 数字 / 数字）：整个框用一张网格，每列按内容宽度，列与列之间的空隙一样大（铺满框宽）；
+  //   上下几行自然对齐；第一列（代码）和最后一列左对齐，中间的居中
+  const box = (title, v, items) => `<div class="box"><h3 ${v ? go(v) + ' title="点击打开这个页面"' : ""}>${title}</h3>${items.length ?
+    `<div style="display:grid;grid-template-columns:repeat(${items[0].length},max-content);justify-content:space-between;line-height:1.8;font-size:14px">${items.map(x =>
+      x.map((y, i) => `<span style="text-align:${i === 0 || i === x.length - 1 ? "left" : "center"}">${y}</span>`).join("")).join("")}</div>` : '<div class="note">无</div>'}</div>`;
   let vd = vo && (vo.rows.length ? {date: vo.date, rows: vo.rows} : (vo.days || []).find(x => x.rows.length));
   const vItems = vd ? vd.rows.slice(0, 5).map(r => [tk(r.t), r.x + "倍", `<span class="${r.pct > 0 ? "bull" : "bear"}">${r.pct > 0 ? "+" : ""}${r.pct}%</span>`]) : [];
   const buys = ins ? ins.buys.filter(b => b.filed === ins.buys.reduce((m, x) => x.filed > m ? x.filed : m, "")) : [];
@@ -747,13 +751,14 @@ async function loadDigest(){
   const up = (cr && cr.ema_up) || [];
   const eItems = up.slice(0, 8).map(r => [tk(r.t), r.cat, `<span class="${r.pct > 0 ? "bull" : "bear"}">${r.pct > 0 ? "+" : ""}${r.pct}%</span>`]);
   const dvRows = dv ? [...dv.rows].sort((a, b) => (b.date || "").localeCompare(a.date || "")) : [];
-  const dItems = dvRows.slice(0, 6).map(r => [tk(r.t), `<span style="color:${col(r.bottom ? "多" : "空")}">${r.bottom ? "底背离" : "顶背离"}</span>`, (r.date || "").slice(5)]);
+  const dDay = dvRows.length ? dvRows[0].date : "";                    // 只保留最新一天
+  const dItems = dvRows.filter(r => r.date === dDay).map(r => [tk(r.t), `<span style="color:${col(r.bottom ? "多" : "空")}">${r.bottom ? "底背离" : "顶背离"}</span>`, r.cat || ""]);
   h += `<div class="duo" style="grid-template-columns:repeat(5,1fr);margin-top:10px">
-    ${box(`EMA5 上穿 BBI${up.length ? " · " + up[0].date.slice(5) : ""}`, null, eItems)}
+    ${box(`EMA上穿BBI${up.length ? " · " + up[0].date.slice(5) : ""}`, null, eItems)}
     ${box(`放量异动${vd ? " · " + vd.date.slice(5) : ""}`, "vol", vItems)}
     ${box(`内部交易${buys.length ? " · " + buys[0].filed.slice(5) : ""}`, "ins", iItems)}
     ${box(`期权异动${uo ? " · " + uo.updated.slice(5, 10) : ""}`, "uoa", uItems)}
-    ${box("价格背离", "div", dItems)}
+    ${box(`价格背离${dDay ? " · " + dDay.slice(5) : ""}`, "div", dItems)}
 </div>`;
   $("digest").innerHTML = h;
 }
