@@ -706,6 +706,7 @@ const INS_W = [7.4, 10.4, 17.6, 6.4, 7.0, 7.4, 7.6, 9.0, 6.6, 10.6, 10.0];
 // 类别标签：持仓 = 橙色、关注 = 蓝色（代替代码后面的 ★）
 function catTag(c, t){
   const x = catLabel(c, t), col = x.includes("持仓") ? "#f7a600" : x === "关注" ? "#2962ff" : "";
+  if (x === "持仓/关注" && c === "持仓/关注" && !(watch.includes(t) || [...holds, ...shorts, ...opts].some(h => h.t === t))) return "";   // 后台名单里有、但这台设备上既没持仓也没关注：不标
   return `<span class="ecat"${col ? ` style="border-color:${col};color:${col}"` : ""}>${x}</span>`;
 }
 function catLabel(c, t){
@@ -730,9 +731,10 @@ async function loadIns(){
   const groups = Object.entries(rs.reduce((m, r) => ((m[r.t] = m[r.t] || []).push(r), m), {}));
   // 展开时列出这家公司 90 天内的每一笔（“N人买”按 90 天算，所以 30 天视图里更早的几笔也要能看到）
   const all90 = (inst ? d.buys : d.buys.filter(r => r.pos !== "大股东(≥10%)")).reduce((m, r) => ((m[r.t] = m[r.t] || []).push(r), m), {});
+  const newest = rs.reduce((m, r) => r.date > m ? r.date : m, "");   // 最新买入日的那几行加深背景（不一定是今天：比如今天 12-24、最近一笔是 12-18，就标 12-18 的）
   const row = (r, more) => {
       const ch = r.last ? (r.last / r.price - 1) * 100 : null, sub = more < 0;
-      return `<tr${sub ? ` data-sub="${r.t}" style="display:none;background:#f7f8fa"` : ""}><td${sub ? ' style="padding-left:14px"' : ""}><a href="${r.url}" target="_blank" title="买入日 ${r.date}，申报日 ${r.filed || "—"}；点击打开 SEC 原始申报" style="font-weight:400;color:#333;text-decoration:none">${r.date.slice(5)}</a></td>
+      return `<tr${sub ? ` data-sub="${r.t}" style="display:none;background:#f7f8fa"` : r.date === newest ? ` style="background:#fff4dc" title="最新一天（${newest.slice(5)}）的买入"` : ""}><td${sub ? ' style="padding-left:14px"' : ""}><a href="${r.url}" target="_blank" title="买入日 ${r.date}，申报日 ${r.filed || "—"}；点击打开 SEC 原始申报" style="font-weight:400;color:#333;text-decoration:none">${r.date.slice(5)}</a></td>
         <td>${sub ? "" : `<a onclick="openChart('${r.t}')">${r.t}</a>${r.cluster && !sub ? ` <span class="ecat" style="border-color:#26a69a;color:#26a69a;cursor:pointer" onclick="insToggle(null, '${r.t}')" title="90 天内有几位不同的内部人买入（每笔 ≥ 5 万美元）。点击看每个人买了什么">${typeof r.cluster === "number" ? r.cluster : "多"}人买</span>` : ""}`}</td>
         <td title="${r.name}">${sub ? "" : r.name}</td><td title="${(r.members ? r.members.join("、") : r.who) + (r.group ? `\n${r.group} 人同一天买入相同股数和价格，多半是公司统一安排` : "") + (r.indirect.length ? "\n通过 " + r.indirect.join("、") + " 持有" : "") + (r.plan ? "\n按事先定好的交易计划（10b5-1）买入" : "")}">${r.group ? r.who : r.pos}${(() => { const n = sub || r.group ? 0 : (all90[r.t] || []).filter(x => x.who === r.who && !x.group).length;   // 同一人 90 天内买了几次：右上角标“N次”，点击展开
           return n > 1 ? `<sup style="color:#2962ff;font-size:11px;font-weight:600;cursor:pointer" onclick="insToggle(null, '${r.t}')" title="他 90 天内买了 ${n} 次，点击看每一次">${n}次</sup>` : ""; })()}</td>
@@ -741,14 +743,7 @@ async function loadIns(){
         <td>${r.last ? "$" + r.last.toFixed(2) + (ch == null ? "" : ` <span class="${ch >= 0 ? "bull" : "bear"}">${ch >= 0 ? "+" : ""}${ch.toFixed(1)}%</span>`) : "—"}</td>
         <td>${sub ? "" : r.cats.map(c => catTag(c, r.t)).join("")}</td>
 </tr>`; };
-  // 表格顶部：今天新申报的买入（按公司合计金额从大到小），和价格背离、期权异动页面一样放在最上面
-  const today = (d.updated || "").slice(0, 10), todayAmt = {};
-  d.buys.filter(r => inst || r.pos !== "大股东(≥10%)").forEach(r => [r].forEach(h => {
-    if ((h.filed || "") === today) { const x = todayAmt[r.t] = todayAmt[r.t] || {v: 0, who: new Set()}; x.v += h.value; x.who.add(r.group ? r.who : r.pos); } }));
-  const todayList = Object.entries(todayAmt).sort((a, b) => b[1].v - a[1].v);
-  const todayHtml = `<div class="breadth" style="line-height:1.8">今日买入（${today.slice(5)} 申报）：<b>${todayList.length ? todayList.map(([t, x]) =>
-    `<a onclick="openChart('${t}')" style="color:#26a69a">${t}</a> <span style="font-weight:400">${usdWan(x.v)}（${[...x.who].join("、")}）</span>`).join("　") : "无"}</b></div>`;
-  $("insBody").innerHTML = todayHtml + `<div class="breadth">检查 ${d.n} 家 ｜ 最近 ${days} 天 ｜ ${groups.length} 家公司 · ${rs.length} 笔买入${d.pending ? ` ｜ <span style="color:#f7a600">还有 ${d.pending} 家在补读过去 90 天的数据，每 30 分钟接着补</span>` : ""}${(d.missing || []).length ? ` ｜ <span style="color:#f7a600">SEC 还没给出 ${d.missing.map(x => x.slice(5)).join("、")} 的申报目录，这几天的买入暂缺</span>` : ""}</div>` + (!rs.length ? '<p class="note">最近没有符合条件的买入。</p>' :
+  $("insBody").innerHTML = `<div class="breadth">检查 ${d.n} 家 ｜ 最近 ${days} 天 ｜ ${groups.length} 家公司 · ${rs.length} 笔买入${d.pending ? ` ｜ <span style="color:#f7a600">还有 ${d.pending} 家在补读过去 90 天的数据，每 30 分钟接着补</span>` : ""}${(d.missing || []).length ? ` ｜ <span style="color:#f7a600">SEC 还没给出 ${d.missing.map(x => x.slice(5)).join("、")} 的申报目录，这几天的买入暂缺</span>` : ""}</div>` + (!rs.length ? '<p class="note">最近没有符合条件的买入。</p>' :
     `<table class="sc etab"><colgroup>${INS_W.map(w => `<col style="width:${w}%">`).join("")}</colgroup><thead>${head}</thead><tbody>${groups.map(([t, g]) =>
       { const rest = (all90[t] || g).filter(r => r !== g[0]); return row(g[0], rest.length) + rest.map(r => row(r, -1)).join(""); }).join("")}</tbody></table>`);
 }
