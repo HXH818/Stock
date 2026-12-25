@@ -364,14 +364,19 @@ def main():
     people = {}                                              # 集体：不同内部人主动买入（统一购买不算）
     for r in big:
         if not r.get("group"): people.setdefault(r["t"], set()).add(r["who"])
-    last = {}                                                # 现价：当天已经查过的沿用（白天每半小时运行，不必每次都查一遍）
+    last, y52 = {}, {}                                       # 现价、52 周高低：当天已经查过的沿用（白天每半小时运行，不必每次都查一遍）
     if prev.get("run_date") == today and prev.get("ver") == VER:
         last = {r["t"]: r["last"] for r in prev.get("buys", []) if r.get("last") is not None}
-    for t in {r["t"] for r in big} - set(last):
-        try: last[t] = round(float(yf.Ticker(t).fast_info["lastPrice"]), 2)
+        y52 = {r["t"]: (r["hi52"], r["lo52"]) for r in prev.get("buys", []) if r.get("hi52")}
+    for t in {r["t"] for r in big} - (set(last) & set(y52)):
+        try:
+            fi = yf.Ticker(t).fast_info
+            last[t] = round(float(fi["lastPrice"]), 2)
+            y52[t] = (round(float(fi["yearHigh"]), 2), round(float(fi["yearLow"]), 2))
         except Exception: pass
     for r in big:
         r.update({**names.get(r["t"], {"name": r["t"], "sector": ""}), "cats": cats[r["t"]], "last": last.get(r["t"]),
+                  "hi52": (y52.get(r["t"]) or (None, None))[0], "lo52": (y52.get(r["t"]) or (None, None))[1],
                   "cluster": len(people.get(r["t"], ())) if len(people.get(r["t"], ())) >= 2 else 0})   # 90 天内几位内部人买入（≥ 2 才标）
     big.sort(key=lambda r: (r["date"], r["value"]), reverse=True)
     out = {"ver": VER, "run_date": today, "pending": len(bf_ciks), "missing": sorted(set(missing)), "updated": now.strftime("%Y-%m-%d %H:%M") + " 美东", "n": len(cats), "days": DAYS, "buys": big}
