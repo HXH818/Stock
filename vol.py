@@ -13,7 +13,10 @@ from earnings import load, tracked, growth_list, us_list, BIG, TZ
 MIN_MID = 2e9            # 中大盘：市值下限 20 亿美元
 X_MIN = 2.5              # 成交量 ≥ 平时 2.5 倍才列出
 MIN_AVG_DOLLAR = 5e6     # 平时每天成交额至少 500 万美元（太冷门的不看）
-MIN_DOLLAR = 2e7         # 今天成交额至少 2000 万美元
+MIN_DOLLAR = 2e7         # 今天成交额至少 2000 万美元（只用于收盘扫描）
+# 开盘扫描（10:00 左右，只有开盘约半小时的量）：另一套门槛，回测（38 个交易日、1754 家）每天约 7–8 只，约 85% 当天走出大行情
+OPEN_X = 0.75            # 半小时的量 ≥ 过去 20 天全天平均量的 0.75 倍
+OPEN_PCT = 2.5           # 并且现价相对昨收涨跌 ≥ 2.5%（含隔夜跳空）
 DAYS = 20                # 平时 = 前 20 个交易日平均
 KEEP = 5                 # 另外列出之前 5 个交易日（全天的量）
 VER = 5
@@ -62,7 +65,7 @@ def bbi_of(c):
     last = float(c.iloc[-1])
     return {"bull": bool(last > b), "pct": round((last / b - 1) * 100, 1)}
 
-def check(t, k, j, names, cats):
+def check(t, k, j, names, cats, opening=False):
     """k = 日线（收盘价、成交量）；看第 j 根日线是不是放量（跟它前面 20 根比）"""
     k = k.iloc[:len(k) + j + 1] if j < -1 else k
     if len(k) < 12: return None
@@ -70,9 +73,27 @@ def check(t, k, j, names, cats):
     avg, pc = float(k["Volume"].iloc[:-1].tail(DAYS).mean()), float(k["Close"].iloc[-2])
     if avg <= 0 or v <= 0 or not c: return None
     x = v / avg
-    if x >= X_MIN and avg * c >= MIN_AVG_DOLLAR and v * c >= MIN_DOLLAR:
-        return {"t": t, "name": names.get(t, t), "cats": cats[t], "last": round(c, 2), "pct": round((c / pc - 1) * 100, 2),
+    pct = (c / pc - 1) * 100
+    ok = (x >= OPEN_X and abs(pct) >= OPEN_PCT) if opening else (x >= X_MIN and v * c >= MIN_DOLLAR)
+    if ok and avg * c >= MIN_AVG_DOLLAR:
+        return {"t": t, "name": names.get(t, t), "cats": cats[t], "last": round(c, 2), "prev": round(pc, 4), "pct": round((c / pc - 1) * 100, 2),
                 "vol": int(v), "avg": round(avg), "x": round(x, 1), "dollar": round(v * c), "bbi": bbi_of(k["Close"])}
+
+LOG = "vol_open_log.jsonl"    # 开盘扫描日志（一个月后对账用）：每行一条 JSON，只追加不重写
+
+def log_open(today, now, rows, n):
+    """每天第一次开盘扫描：先写一行汇总（扫描了几家、列出几只），再每只一行（代码、倍数、涨跌、现价、昨收）"""
+    try:
+        with open(LOG, encoding="utf-8") as f:
+            if any(json.loads(l).get("date") == today for l in f.readlines()[-500:] if l.strip()): return   # 今天已经记过
+    except FileNotFoundError:
+        pass
+    tm = now.strftime("%H:%M")
+    with open(LOG, "a", encoding="utf-8") as f:
+        f.write(json.dumps({"date": today, "time": tm, "type": "scan", "n": n, "count": len(rows)}, ensure_ascii=False) + "\n")
+        for r in rows:
+            f.write(json.dumps({"date": today, "time": tm, "type": "sig", "t": r["t"], "x": r["x"], "pct": r["pct"],
+                                "px": r["last"], "prev": r["prev"], "n": n}, ensure_ascii=False) + "\n")
 
 def main():
     now = pd.Timestamp.now(tz=TZ)
@@ -109,11 +130,14 @@ def main():
                 past.setdefault(k.index[j].strftime("%Y-%m-%d"), [])
                 if r: past[k.index[j].strftime("%Y-%m-%d")].append(r)
             if d != today: continue                              # 今天没有日线 = 休市或还没数据
-            r = check(t, k, -1, names, cats)
+            r = check(t, k, -1, names, cats, opening=slot != "close")
             if r: rows.append(r)
     if got < len(tk) * 0.5:
         raise RuntimeError(f"雅虎只拿到 {got}/{len(tk)} 只，这次不保存")
     rows.sort(key=lambda r: -r["x"])
+    if slot == "open" and last_day == today:
+        try: log_open(today, now, rows, got)
+        except Exception as e: print("开盘扫描日志失败:", type(e).__name__, e)
     days = [{"date": d, "rows": sorted(past[d], key=lambda r: -r["x"])[:200]} for d in sorted(past, reverse=True)[:KEEP]]
     out = {"ver": VER, "updated": now.strftime("%Y-%m-%d %H:%M") + " 美东", "n": got, "intraday": slot != "close",
            "date": today, "scan": slot or done, "closed": last_day != today, "rows": rows[:200], "days": days}
