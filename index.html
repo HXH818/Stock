@@ -383,9 +383,6 @@
 
   <!-- 右侧 -->
   <div class="right">
-    <div class="tabs">
-      <button data-pane="watch" class="on">关注</button>
-    </div>
     <div class="pane on" id="p-watch">
       <div class="wadd"><input id="wIn" placeholder="输入代码，如 NVDA" onkeydown="if(event.key==='Enter')addSym(this.value)"><button onclick="addSym($('wIn').value)">＋</button></div>
       <div class="wtabs" id="wTabs"></div>
@@ -1554,7 +1551,7 @@ async function renderWatch(){
   let cur = LS.get("wTab", "全部"); if (!tabs.includes(cur)) cur = "全部";
   $("wTabs").innerHTML = tabs.map(g => `<button class="${g === cur ? "on" : ""}" onclick="LS.set('wTab','${g}');renderWatch()">${g}</button>`).join("")
     + `<span class="wmenu" id="wMenu"><button class="add" title="新建 / 编辑分组" onclick="event.stopPropagation();$('wMenu').classList.toggle('open')">＋</button>
-       <span class="pop"><div onclick="newGroup()">新建</div>${wGroups.includes(cur) ? `<div onclick="renameGroup('${cur}')">编辑</div><div onclick="delGroup('${cur}')" style="color:#f23645">删除</div>` : ""}</span></span>`;
+       <span class="pop"><div onclick="newGroup()">新建</div>${wGroups.includes(cur) ? `<div onclick="renameGroup('${cur}')">编辑</div>${wGroups.indexOf(cur) > 0 ? `<div onclick="event.stopPropagation();moveGroup('${cur}', -1)">← 左移</div>` : ""}${wGroups.indexOf(cur) < wGroups.length - 1 ? `<div onclick="event.stopPropagation();moveGroup('${cur}', 1)">右移 →</div>` : ""}<div onclick="delGroup('${cur}')" style="color:#f23645">删除</div>` : ""}</span></span>`;
   $("wList").innerHTML = rows.filter(x => cur === "全部" || groupOf(x.t) === cur).map(row).join("")
     || `<div class="wmsg" style="padding:10px 8px">这个分组还没有股票：在上面输入代码点 ＋ 就会加到这里</div>`;
   const missing = rows.filter(x => x.px == null).map(x => x.t);
@@ -1582,6 +1579,10 @@ function newGroup(){
   wGroups.push(g); LS.set("wTab", g); saveGroups(); renderWatch();
 }
 document.addEventListener("click", () => { const m = $("wMenu"); if (m) m.classList.remove("open"); const p = $("wPick"); if (p) p.style.display = "none"; });   // 点别处收起菜单
+function moveGroup(g, step){   // 分组标签左移 / 右移一位（菜单保持打开，可以连续点）
+  const i = wGroups.indexOf(g), j = i + step; if (i < 0 || j < 0 || j >= wGroups.length) return;
+  [wGroups[i], wGroups[j]] = [wGroups[j], wGroups[i]]; saveGroups(); renderWatch(); $("wMenu").classList.add("open");
+}
 function editGroup(g){   // 一个“编辑”：改名字就是改名；把名字清空再确定 = 删除这个分组
   const n = prompt(`编辑分组“${g}”\n改名：输入新名字\n删除：清空后点确定（里面的股票不再属于任何分组，在“全部”里还能看到）`, g);
   if (n === null) return;
@@ -1616,11 +1617,6 @@ setTimeout(() => { if (LS.get("gh_token", "")) ghTrack([...usedTickers()], true)
 // 持仓页开着时，每 5 分钟自动重读一次数据（只读仓库里后台已生成的文件，后台仍是每 30 分钟更新）
 setInterval(() => { if ($("v-hold").classList.contains("on") && !document.hidden) loadHold(); }, 5 * 60 * 1000);
 
-document.querySelector(".tabs").onclick = e => {
-  const p = e.target.dataset.pane; if (!p) return;
-  document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.pane === p));
-  document.querySelectorAll(".pane").forEach(el => el.classList.toggle("on", el.id === "p-" + p));
-};
 
 /* 视频笔记 */
 $("videoList").innerHTML = VIDEOS.map((v,i) => `
