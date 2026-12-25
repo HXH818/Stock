@@ -38,8 +38,8 @@ def ema_up(now):
     closed = now.weekday() >= 5 or now.hour * 60 + now.minute >= 16 * 60 + 10
     d = load("data.json", {})
     cat = {"ES": "指数", "NQ": "指数"}
-    for x in d.get("sectors", []): cat[x["ticker"]] = "板块ETF"
-    for x in d.get("themes", []): cat[x["ticker"]] = "热点ETF"
+    for x in d.get("sectors", []): cat[x["ticker"]] = "行业ETF"
+    for x in d.get("themes", []): cat[x["ticker"]] = "主题ETF"
     try:
         with open("tracked.txt", encoding="utf-8") as f:
             for t in (l.strip().upper() for l in f if l.strip() and not l.startswith("#")): cat.setdefault(t, "持仓/关注")
