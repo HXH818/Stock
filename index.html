@@ -100,6 +100,7 @@
   table.sc th{position:sticky;top:0;background:#f6f7f9;cursor:pointer;user-select:none;text-align:center;padding:7px 8px;border-bottom:1px solid #e5e7eb;white-space:nowrap}
   table.sc td{text-align:center;padding:6px 8px;border-bottom:1px solid #f0f1f3;white-space:nowrap}
   table.sc th:nth-child(-n+3),table.sc td:nth-child(-n+3){text-align:left}
+  table.sc.uoat{table-layout:fixed;width:100%} table.sc.uoat th,table.sc.uoat td{text-align:center;padding-left:4px;padding-right:4px} table.sc.uoat td.ust{white-space:normal;line-height:1.5}   /* 期权异动：全部居中、列宽固定（合并单元格后各行照样对齐） */
   table.sc tr:hover td{background:#f8faff}
   table.sc td a{color:#2962ff;cursor:pointer;font-weight:600}
   .bchead{display:flex;align-items:baseline;gap:14px;margin:6px 4px 8px;font-size:14px;color:#555}
@@ -756,7 +757,7 @@ function insToggle(ev, t){                                   // 点这家公司�
 }
 
 /* 期权异动（uoa.json） */
-const UOA_COLS = [["t","代码"],["type","Call/Put"],["strike","行权价"],["exp","到期日"],["dte","剩余天数"],["vol","成交张数"],["oi","原持仓"],["x","倍数"],["otm","离现价"],["prem","金额"],["dir","推测方向"],["st","该股状态"]];
+const UOA_COLS = [["t","代码"],["type","Call·Put"],["strike","行权价"],["exp","到期日"],["dte","剩余天数"],["vol","成交张数"],["oi","原持仓"],["x","倍数"],["otm","离现价"],["prem","金额"],["dir","推测方向"],["st","状态"]];
 let uoaData = null, uoaSort = ["x", -1];
 /* 方向要看 买/卖 + Call/Put：买Call、卖Put = 偏多；买Put、卖Call = 偏空；买卖不确定 = 方向不明 */
 const uoaDir = r => !r.side ? 0 : (r.type === "call") === (r.side === "buy") ? 1 : -1;
@@ -774,7 +775,7 @@ function renderUoa(){
   const cell = (r, c) => {
     if (c === "t") return `<a onclick="openChart('${r.t}')">${r.t}</a>${star(r.t)}${info[r.t] && info[r.t].rep ? " 🔁" : ""}`;
     if (c === "type") return `<b>${r.type === "call" ? "Call" : "Put"}</b>`;
-    if (c === "dir") { const x = uoaDir(r), sd = r.side === "buy" ? "偏买入" : r.side === "sell" ? "偏卖出" : "";   // 买入 Call / 卖出 Put = 偏多；买入 Put / 卖出 Call = 偏空
+    if (c === "dir") { const x = uoaDir(r), sd = r.side === "buy" ? "买入" : r.side === "sell" ? "卖出" : "";   // 买入 Call / 卖出 Put = 偏多；买入 Put / 卖出 Call = 偏空
       return x > 0 ? `<span style="color:#333">${sd}·</span><b class="bull">偏多</b>` : x < 0 ? `<span style="color:#333">${sd}·</span><b class="bear">偏空</b>` : '<span style="color:#aaa" title="成交价在买卖价中间，看不出买还是卖">不明</span>'; }
     if (c === "strike") return kpx(r.strike);
     if (c === "exp") return r.exp.slice(5);
@@ -793,9 +794,9 @@ function renderUoa(){
   Object.keys(byT).forEach(t => { const g = byT[t], first = g[0].type;   // 组内 Call 在一起、Put 在一起（排在最前那张合约的类型先列），各自仍按所选列排
     byT[t] = [...g.filter(r => r.type === first), ...g.filter(r => r.type !== first)]; });
   const body = Object.values(byT).map(g => g.map((r, i) => `<tr${i === 0 ? ' style="border-top:2px solid #e5e7eb"' : ""}>${UOA_COLS.map(([c]) =>
-    c === "t" || c === "st" ? (i === 0 ? `<td rowspan="${g.length}">${cell(r, c)}</td>` : "") : `<td>${cell(r, c)}</td>`).join("")}</tr>`).join("")).join("");
+    c === "t" || c === "st" ? (i === 0 ? `<td rowspan="${g.length}"${c === "st" ? ' class="ust"' : ""}>${cell(r, c)}</td>` : "") : `<td>${cell(r, c)}</td>`).join("")}</tr>`).join("")).join("");
   $("uoaBody").innerHTML = `${tags}
-    <table class="sc"><thead><tr>${UOA_COLS.map(([c, t]) => `<th onclick="uoaSortBy('${c}')">${t}${c === k ? (dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr></thead>
+    <table class="sc uoat"><colgroup>${[8, 7, 7, 7, 7, 8.5, 7.5, 8, 7.5, 10.5, 9.5, 12.5].map(w => `<col style="width:${w}%">`).join("")}</colgroup><thead><tr>${UOA_COLS.map(([c, t]) => `<th onclick="uoaSortBy('${c}')">${t}${c === k ? (dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr></thead>
     <tbody>${body}</tbody></table>`;
 }
 function uoaSortBy(k){ uoaSort = [k, uoaSort[0] === k ? -uoaSort[1] : -1]; renderUoa(); }
