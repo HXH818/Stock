@@ -267,8 +267,8 @@
       <h2 class="hh" style="margin:0 4px 2px"><small id="volUpd" style="margin-left:0;color:#111"></small></h2>
       <div id="volBody"><p class="note">加载中…</p></div>
       <p class="note" style="line-height:1.9">范围：和内部交易一样（优质 + 龙头 + 成长 + 标普500 + 中大盘（市值 ≥ 20 亿美元的其他美国公司）+ 你的全部持仓/关注）｜ 每个工作日扫两次：开盘 9:50 后一次、收盘 16:20 后一次（中间不更新）<br>
-        倍数 = 今天的成交量 ÷ 平时（前 20 个交易日平均每天的成交量）｜ 列出：倍数 ≥ 3，今天成交额 ≥ 2000 万美元，平时每天成交额 ≥ 500 万美元（太冷门的不看）<br>
-        开盘扫描的量只有开盘约 20 分钟，那时能到 3 倍的都是特别异常的（多半有新闻、财报）；收盘扫描是全天的量，名单最全 ｜ 下面另外列出之前 5 个交易日（都是全天的量） ｜ 放量上涨 / 放量下跌 = 今天涨或跌、并且放量 ｜ 日线 = 收盘价在 BBI 上方▲ / 下方▼ ｜ 点代码打开 K 线图<br>
+        倍数 = 今天的成交量 ÷ 平时（前 20 个交易日平均每天的成交量）｜ 列出：倍数 ≥ 2.5，今天成交额 ≥ 2000 万美元，平时每天成交额 ≥ 500 万美元（太冷门的不看）<br>
+        开盘扫描的量只有开盘约半小时，那时能到 2.5 倍的都是特别异常的（多半有新闻、财报）；收盘扫描是全天的量，名单最全 ｜ 下面另外列出之前 5 个交易日（都是全天的量） ｜ 放量上涨 / 放量下跌 = 今天涨或跌、并且放量 ｜ 日线 = 收盘价在 BBI 上方▲ / 下方▼ ｜ 点代码打开 K 线图<br>
         类别里 <span style="color:#f7a600">持仓</span> / <span style="color:#2962ff">关注</span> = 你的持仓或关注 ｜ 放量常见原因：财报、新闻、指数调整、期权到期，要自己查原因 ｜ 免责声明：仅为个人观点，不构成投资建议</p>
     </div>
     <div class="view" id="v-theme">
@@ -710,7 +710,7 @@ async function loadDiv(){
 async function loadVol(){
   const d = await fetch("vol.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).catch(() => null);
   if (!d) { $("volBody").innerHTML = '<p class="note">还没有数据：下一个交易日盘中后台更新时会自动生成。</p>'; return; }
-  $("volUpd").textContent = d.updated + (d.intraday ? "（开盘扫描，只有开盘约 20 分钟的量）" : "（收盘扫描，全天的量）") + " ｜ 检查 " + d.n + " 家";
+  $("volUpd").textContent = d.updated + (d.intraday ? "（开盘扫描，只有开盘约半小时的量）" : "（收盘扫描，全天的量）") + " ｜ 检查 " + d.n + " 家";
   const big = v => v >= 1e9 ? (v / 1e9).toFixed(2) + "B" : v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e3 ? Math.round(v / 1e3) + "K" : v;
   const W = [7, 18, 8, 8, 10, 10, 8, 10, 9, 12];
   const list = (rs, c) => rs.length ? rs.slice(0, 12).map(r => `<a onclick="openChart('${r.t}')" style="color:${c}">${r.t}</a>`).join("、") + (rs.length > 12 ? ` 等 ${rs.length} 家` : "") : "无";
