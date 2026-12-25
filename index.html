@@ -724,7 +724,7 @@ async function loadVol(){
       <td>${catTag(c, r.t)}</td></tr>`; }).join("");
   $("volBody").innerHTML = `<div class="breadth" style="display:grid;grid-template-columns:1fr 1fr"><span>放量上涨：<b>${list(up, "#26a69a")}</b></span><span>放量下跌：<b>${list(dn, "#ef5350")}</b></span></div>` +
     (d.rows.length ? `<table class="sc etab earnt" style="table-layout:fixed"><colgroup>${W.map(w => `<col style="width:${w}%">`).join("")}</colgroup><thead><tr><th>代码</th><th>名称</th><th>现价</th><th>涨跌%</th><th>今天成交量</th><th title="前 20 个交易日平均每天的成交量">平时</th><th>倍数</th><th>成交额</th><th>日线</th><th>类别</th></tr></thead><tbody>${rows}</tbody></table>`
-      : '<p class="note" style="margin:6px 4px">今天还没有放量的股票。</p>');
+      : `<p class="note" style="margin:6px 4px">${d.closed ? "今天休市。" : "这次扫描没有放量的股票。"}</p>`);
 }
 
 /* 内部交易（insider.json）：内部人大额买入，按日期从新到旧 */
