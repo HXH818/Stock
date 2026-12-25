@@ -221,7 +221,9 @@
       <div class="vixbox" id="vix"></div>
       <div class="duo" id="bbiCards"></div>
       <div class="duo" id="optCards" style="margin-top:12px"></div>
+      <div id="digest"></div>
             <p class="note" style="line-height:1.9">多空规则：价格 &gt; BBI 偏多 ｜ 价格 &lt; BBI 偏空<br>
+        信号共振：内部人买入 = 多 ｜ 放量上涨 / 下跌 = 多 / 空（季度到期、指数调整日的放量不算）｜ 期权异动按金额多的一边：买入 Call、卖出 Put = 多，买入 Put、卖出 Call = 空 ｜ 底背离 / 顶背离 = 多 / 空 ｜ 同一种信号多次只算最新一次<br>
         指标参数：BBI = (MA3 + MA6 + MA12 + MA24)/4（条带±5%，超出顶格）<br>
         期权仓位：SPY / QQQ 期权，35 天内到期 ｜ 支撑 / 阻力 = 现价 ±5% 以内 看跌 / 看涨未平仓量最大的行权价 ｜ 最大痛点 = 最近到期日期权买方总收益最小的价格<br>
         结论规则：成交看跌/看涨比 &lt;0.9 偏乐观、0.9–1.3 中性、&gt;1.3 偏谨慎 ｜ 持仓比 &lt;1.0 偏多、1.0–1.6 正常对冲、&gt;1.6 偏防守<br>
@@ -513,7 +515,7 @@ function loadBBI(){
     if (d.vix){ $("vix").innerHTML = vixGauge(d.vix); $("vix").onclick = () => openChart("VIX"); }
     $("bbiCards").innerHTML = d.items.map(it => `<div class="box clickable" onclick="openChart('${it.key || ""}')" title="点击查看图表"><h3>${it.name}</h3>
       ${bbiRow("日线", it.d1, "天")}${bbiRow("4H", it.h4, "根")}</div>`).join("");
-    loadOpt();
+    loadOpt(); loadDigest();
   }).catch(() => { $("bbiCards").innerHTML = '<p class="note">还没有数据：请到 GitHub 仓库的 Actions → Update BBI → Run workflow 手动运行一次。</p>'; });
 }
 
@@ -706,6 +708,48 @@ async function loadDiv(){
   $("divBody").innerHTML = `<div class="breadth" style="display:grid;grid-template-columns:1fr 1fr"><span>今日底背离：<b>${today(true)}</b></span><span>今日顶背离：<b>${today(false)}</b></span></div>
     <div class="edate" style="color:#26a69a">底背离<small>价格新低、MACD没新低</small></div>${table(B, true)}
     <div class="edate" style="color:#ef5350">顶背离<small>价格新高、MACD没新高</small></div>${table(T, false)}`;
+}
+
+/* 今日要点（今日大盘下面）：信号共振（cross.json）+ 放量、内部人买入、期权异动、财报各列几条 */
+async function loadDigest(){
+  const get = f => fetch(f + "?t=" + Date.now()).then(r => r.ok ? r.json() : null).catch(() => null);
+  const [cr, vo, ins, uo, ea] = await Promise.all(["cross.json", "vol.json", "insider.json", "uoa.json", "earnings.json"].map(get));
+  const go = v => `onclick="showView('${v}')" style="cursor:pointer"`;
+  const tk = t => `<a onclick="openChart('${t}')">${t}</a>`;
+  const col = d => d === "多" ? "#26a69a" : d === "空" ? "#ef5350" : "#888";
+  // 信号共振
+  const rows = (cr && cr.rows) || [];
+  const W = [7, 16, 7, 6, 45, 9, 10];
+  let h = `<div class="edate">今日要点 · 信号共振<small>最近 7 天（约 5 个交易日）同一只股票出现 2 种以上信号${cr ? " ｜ " + cr.updated : ""}</small></div>`;
+  h += rows.length ? `<table class="sc etab earnt" style="table-layout:fixed"><colgroup>${W.map(w => `<col style="width:${w}%">`).join("")}</colgroup>
+    <thead><tr><th>代码</th><th>名称</th><th>方向</th><th>几种</th><th>信号（最新在前）</th><th>日线</th><th>类别</th></tr></thead><tbody>${rows.map(r => {
+      const b = r.bbi, c = r.cats.includes("持仓/关注") && catTag("持仓/关注", r.t) ? "持仓/关注" : r.cats[0];
+      return `<tr><td>${tk(r.t)}</td><td title="${r.name}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r.name}</td>
+        <td style="color:${col(r.dir)};font-weight:600">${r.dir === "分歧" ? "多空分歧" : "偏" + r.dir}</td><td>${r.n}</td>
+        <td style="text-align:left;white-space:normal;overflow:visible">${r.sigs.map(x => `<span style="display:inline-block;margin:1px 8px 1px 0;white-space:nowrap"><b style="color:${col(x.d)}">${x.k}</b> ${x.date.slice(5)} ${x.txt}</span>`).join("")}</td>
+        <td>${b && b.pct != null ? `<span class="${b.bull ? "bull" : "bear"}">${b.bull ? "▲" : "▼"} ${b.pct > 0 ? "+" : ""}${b.pct}%</span>` : "—"}</td>
+        <td>${c ? catTag(c, r.t) : ""}</td></tr>`; }).join("")}</tbody></table>`
+    : `<p class="note" style="margin:6px 4px">最近 7 天没有同时出现 2 种信号的股票。</p>`;
+  // 各页面的重点
+  const box = (title, v, items) => `<div class="box"><h3 ${go(v)}>${title} ›</h3>${items.length ? items.map(x => `<div style="line-height:1.8;font-size:14px">${x}</div>`).join("") : '<div class="note">无</div>'}</div>`;
+  let vd = vo && (vo.rows.length ? {date: vo.date, rows: vo.rows} : (vo.days || []).find(x => x.rows.length));
+  const vItems = vd ? vd.rows.slice(0, 5).map(r => `${tk(r.t)} ${r.x}倍 <span class="${r.pct > 0 ? "bull" : "bear"}">${r.pct > 0 ? "+" : ""}${r.pct}%</span>`) : [];
+  const buys = ins ? ins.buys.filter(b => b.filed === ins.buys.reduce((m, x) => x.filed > m ? x.filed : m, "")) : [];
+  const iItems = buys.sort((a, b) => b.value - a.value).slice(0, 5).map(b => `${tk(b.t)} ${b.pos} ${usdWan(b.value)}`);
+  const sc = {};
+  for (const r of (uo && uo.rows) || []) { if (r.side !== "buy" && r.side !== "sell") continue;
+    const bull = (r.type === "call") === (r.side === "buy"); (sc[r.t] = sc[r.t] || [0, 0])[bull ? 0 : 1] += r.prem || 0; }
+  const uItems = Object.entries(sc).filter(([, [a, b]]) => a !== b).sort((x, y) => Math.max(...y[1]) - Math.max(...x[1])).slice(0, 5)
+    .map(([t, [a, b]]) => `${tk(t)} <span style="color:${col(a > b ? "多" : "空")}">偏${a > b ? "多" : "空"}</span> ${usdWan(Math.max(a, b))}`);
+  const today = new Date().toLocaleDateString("en-CA", {timeZone: "America/New_York"});
+  const next = ea ? ea.rows.map(r => r.date).filter(d => d > today).sort()[0] : null;
+  const eItems = next ? ea.rows.filter(r => r.date === next).map(r => `${tk(r.t)} ${r.when || ""}`) : [];
+  h += `<div class="duo" style="grid-template-columns:repeat(4,1fr);margin-top:10px">
+    ${box(`放量${vd ? " · " + vd.date.slice(5) : ""}`, "vol", vItems)}
+    ${box(`内部人买入${buys.length ? " · " + buys[0].filed.slice(5) + " 申报" : ""}`, "ins", iItems)}
+    ${box(`期权异动${uo ? " · " + uo.updated.slice(5, 10) : ""}`, "uoa", uItems)}
+    ${box(`财报${next ? " · " + next.slice(5) : ""}`, "earn", eItems.slice(0, 8))}</div>`;
+  $("digest").innerHTML = h;
 }
 
 /* 成交量异常（vol.json）：今天的成交量是平时的几倍，按倍数从大到小 */
