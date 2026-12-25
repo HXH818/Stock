@@ -65,6 +65,16 @@ def ema_up(now):
     out.sort(key=lambda r: (r["date"], r["pct"]), reverse=True)
     return out
 
+def last_day():
+    """最近一个交易日 = 板块 ETF 日线的最后一根（休市日后台照样运行，期权异动拿到的还是上一个交易日的数据）"""
+    import div
+    for x in load("data.json", {}).get("sectors", [])[:3]:
+        j = load(f"charts/{x['ticker']}.json", None)
+        if j:
+            fr = j["frames"]["日线"] if "frames" in j else j
+            if fr.get("d"): return div.day(fr["d"][-1])
+    return ""
+
 def main():
     now = pd.Timestamp.now(tz=TZ)
     today = now.strftime("%Y-%m-%d")
@@ -96,7 +106,8 @@ def main():
     # 期权异动：记下今天各代码的方向（按金额多的一边），再从记录里取最近 7 天
     hist = load("cross_hist.json", {})
     u = load("uoa.json", {})
-    ud = (u.get("updated") or "")[:10]
+    ud, ld = (u.get("updated") or "")[:10], last_day()
+    if ld and ud > ld: ud = ld                  # 休市日：算到上一个交易日
     if ud and pd.Timestamp(ud).weekday() < 5:
         score = {}
         for r in u.get("rows", []):
@@ -104,7 +115,7 @@ def main():
             bull = (r["type"] == "call") == (r["side"] == "buy")
             score.setdefault(r["t"], [0, 0])[0 if bull else 1] += r.get("prem") or 0
         hist.setdefault("uoa", {})[ud] = {t: ("多" if a > b else "空", round(max(a, b))) for t, (a, b) in score.items() if a != b}
-    hist["uoa"] = dict(sorted(hist.get("uoa", {}).items())[-10:])
+    hist["uoa"] = dict(sorted((d, m) for d, m in hist.get("uoa", {}).items() if not ld or d <= ld)[-10:])
     with open("cross_hist.json", "w", encoding="utf-8") as f: json.dump(hist, f, ensure_ascii=False)
     for d, m in hist["uoa"].items():
         for t, (dr, amt) in m.items():
