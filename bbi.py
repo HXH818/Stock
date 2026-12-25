@@ -313,6 +313,12 @@ if __name__ == "__main__":
         uoa.main()
     except Exception as e:
         print("失败: 期权异动", e)
+    # 成交量异常（每个工作日开盘后、收盘后各扫一次，写入 vol.json）
+    try:
+        import vol
+        vol.main()
+    except Exception as e:
+        print("失败: 成交量异常", e)
     # 财报日历（每天一次，写入 earnings.json）
     try:
         import earnings

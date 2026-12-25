@@ -202,6 +202,7 @@
     <button data-view="screen">智能选股</button>
     <button data-view="div">价格背离</button>
     <button data-view="uoa">期权异动</button>
+    <button data-view="vol">放量异动</button>
     <button data-view="ins">内部交易</button>
     <button data-view="earn">财报前瞻</button>
     <button data-view="cal">财经日历</button>
@@ -261,6 +262,14 @@
         推测方向：买 Call、卖 Put = 偏多 ｜ 买 Put、卖 Call = 偏空 ｜ 买卖不确定 = 方向不明；顶部标签的颜色按推测方向加权的张数决定<br>
         🔁 = 最近 3 次扫描日里至少 2 天出现异动 ｜ ★ = 你的持仓或关注 ｜ 期权异动只说明有人下了大注，不说明押的方向一定对<br>
         免责声明：仅为个人观点，不构成投资建议</p>
+    </div>
+    <div class="view" id="v-vol">
+      <h2 class="hh" style="margin:0 4px 2px"><small id="volUpd" style="margin-left:0;color:#111"></small></h2>
+      <div id="volBody"><p class="note">加载中…</p></div>
+      <p class="note" style="line-height:1.9">范围：和内部交易一样（优质 + 龙头 + 成长 + 标普500 + 中大盘（市值 ≥ 20 亿美元的其他美国公司）+ 你的全部持仓/关注）｜ 每个工作日扫两次：开盘 9:50 后一次、收盘 16:20 后一次（中间不更新）<br>
+        倍数 = 今天的成交量 ÷ 平时（前 20 个交易日平均每天的成交量）｜ 列出：倍数 ≥ 3，今天成交额 ≥ 2000 万美元，平时每天成交额 ≥ 500 万美元（太冷门的不看）<br>
+        开盘扫描的量只有开盘约 20 分钟，那时能到 3 倍的都是特别异常的（多半有新闻、财报）；收盘扫描是全天的量，名单最全 ｜ 放量上涨 / 放量下跌 = 今天涨或跌、并且放量 ｜ 日线 = 收盘价在 BBI 上方▲ / 下方▼ ｜ 点代码打开 K 线图<br>
+        类别里 <span style="color:#f7a600">持仓</span> / <span style="color:#2962ff">关注</span> = 你的持仓或关注 ｜ 放量常见原因：财报、新闻、指数调整、期权到期，要自己查原因 ｜ 免责声明：仅为个人观点，不构成投资建议</p>
     </div>
     <div class="view" id="v-theme">
       <h2 class="hh"><small id="themeUpd" style="margin-left:0;color:#111"></small></h2>
@@ -695,6 +704,27 @@ async function loadDiv(){
   $("divBody").innerHTML = `<div class="breadth" style="display:grid;grid-template-columns:1fr 1fr"><span>今日底背离：<b>${today(true)}</b></span><span>今日顶背离：<b>${today(false)}</b></span></div>
     <div class="edate" style="color:#26a69a">底背离<small>价格新低、MACD没新低</small></div>${table(B, true)}
     <div class="edate" style="color:#ef5350">顶背离<small>价格新高、MACD没新高</small></div>${table(T, false)}`;
+}
+
+/* 成交量异常（vol.json）：今天的成交量是平时的几倍，按倍数从大到小 */
+async function loadVol(){
+  const d = await fetch("vol.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).catch(() => null);
+  if (!d) { $("volBody").innerHTML = '<p class="note">还没有数据：下一个交易日盘中后台更新时会自动生成。</p>'; return; }
+  $("volUpd").textContent = d.updated + (d.intraday ? "（开盘扫描，只有开盘约 20 分钟的量）" : "（收盘扫描，全天的量）") + " ｜ 检查 " + d.n + " 家";
+  const big = v => v >= 1e9 ? (v / 1e9).toFixed(2) + "B" : v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e3 ? Math.round(v / 1e3) + "K" : v;
+  const W = [7, 18, 8, 8, 10, 10, 8, 10, 9, 12];
+  const up = d.rows.filter(r => r.pct > 0), dn = d.rows.filter(r => r.pct < 0);
+  const list = (rs, c) => rs.length ? rs.slice(0, 12).map(r => `<a onclick="openChart('${r.t}')" style="color:${c}">${r.t}</a>`).join("、") + (rs.length > 12 ? ` 等 ${rs.length} 家` : "") : "无";
+  const rows = d.rows.map(r => { const b = r.bbi, c = r.cats.includes("持仓/关注") && catTag("持仓/关注", r.t) ? "持仓/关注" : r.cats[0];
+    return `<tr><td><a onclick="openChart('${r.t}')">${r.t}</a></td>
+      <td title="${r.name}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r.name}</td>
+      <td>$${r.last}</td><td class="${r.pct > 0 ? "bull" : r.pct < 0 ? "bear" : ""}">${r.pct > 0 ? "+" : ""}${r.pct}%</td>
+      <td>${big(r.vol)}</td><td>${big(r.avg)}</td><td style="font-weight:600">${r.x}倍</td><td>$${big(r.dollar)}</td>
+      <td>${b && b.pct != null ? `<span class="${b.bull ? "bull" : "bear"}">${b.bull ? "▲" : "▼"} ${b.pct > 0 ? "+" : ""}${b.pct}%</span>` : "—"}</td>
+      <td>${catTag(c, r.t)}</td></tr>`; }).join("");
+  $("volBody").innerHTML = `<div class="breadth" style="display:grid;grid-template-columns:1fr 1fr"><span>放量上涨：<b>${list(up, "#26a69a")}</b></span><span>放量下跌：<b>${list(dn, "#ef5350")}</b></span></div>` +
+    (d.rows.length ? `<table class="sc etab earnt" style="table-layout:fixed"><colgroup>${W.map(w => `<col style="width:${w}%">`).join("")}</colgroup><thead><tr><th>代码</th><th>名称</th><th>现价</th><th>涨跌%</th><th>今天成交量</th><th title="前 20 个交易日平均每天的成交量">平时</th><th>倍数</th><th>成交额</th><th>日线</th><th>类别</th></tr></thead><tbody>${rows}</tbody></table>`
+      : '<p class="note" style="margin:6px 4px">今天还没有放量的股票。</p>');
 }
 
 /* 内部交易（insider.json）：内部人大额买入，按日期从新到旧 */
@@ -1509,7 +1539,7 @@ function showView(v){
   if (v === "stock") drawChart();
   if (v === "home" && !loaded.home) loadBBI();
   if (v === "screen" && !loaded.screen) loadScreen();
-  if (v === "sector") loadSector("sectors"); if (v === "uoa") loadUoa(); if (v === "earn") loadEarn(); if (v === "ins") loadIns(); if (v === "div") loadDiv();
+  if (v === "sector") loadSector("sectors"); if (v === "uoa") loadUoa(); if (v === "earn") loadEarn(); if (v === "ins") loadIns(); if (v === "div") loadDiv(); if (v === "vol") loadVol();
   if (v === "theme") loadSector("themes");
   if (v === "hold") loadHold(); if (v === "review") loadReview();
   if (v === "fin") widget("fin", "financials", {symbol:cur, colorTheme:"light", displayMode:"regular", isTransparent:true, locale:"zh_CN", width:"100%", height:"100%"});
