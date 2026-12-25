@@ -24,6 +24,7 @@
   .side .cap{font-size:12px;color:#999;margin:6px 10px}
   .side button{display:block;width:100%;text-align:left;background:none;border:0;color:#333;font-size:15px;padding:10px 12px;border-radius:6px;cursor:pointer}
   .side button.on{background:#e8eefc;color:#2962ff;font-weight:600}
+  .side .sep{border-top:1px solid #e5e7eb;margin:8px 10px}
   .side .grp{font-size:15px;color:#333;padding:10px 12px 4px}
   .side button.sub{font-size:14px;padding:7px 8px 7px 22px}
   .center{display:flex;flex-direction:column;min-height:0;overflow:auto;padding:4px 8px;scrollbar-gutter:stable}   /* 不管有没有滚动条都预留位置，页面宽度才一致 */
@@ -65,7 +66,7 @@
   .tag{background:#f1f3f6;border:0;color:#222;padding:3px 8px;margin:6px 6px 0 0;border-radius:4px;cursor:pointer}
   .video p{color:#444;line-height:1.6;white-space:pre-line}
   .btn{background:#2962ff;border:0;color:#fff;padding:6px 10px;border-radius:4px;cursor:pointer}
-  a{color:#2962ff}
+  a{color:#2962ff} a[onclick]{cursor:pointer}
   .hh{font-size:18px;margin:0 4px 10px}
   .duo{display:grid;grid-template-columns:1fr 1fr;gap:12px}
   .box{border:1px solid #e5e7eb;border-radius:8px;padding:8px}
@@ -185,7 +186,7 @@
   body.rec .side,body.rec .right,body.rec .search,body.rec .recbtn{display:none}
   body.rec .main{grid-template-columns:1fr}
   body.rec #mark{display:block;position:fixed;right:28px;bottom:20px;opacity:.55;font-size:22px;font-weight:600}
-  @media(max-width:900px){.main{grid-template-columns:1fr;grid-template-rows:auto 1fr auto}.side{display:flex;overflow-x:auto}.side .cap{display:none}.side button{white-space:nowrap;width:auto}.right{min-height:0;max-height:240px;overflow:auto;border-left:0;border-top:1px solid #e5e7eb}.right .tabs button{padding:6px}}
+  @media(max-width:900px){.main{grid-template-columns:1fr;grid-template-rows:auto 1fr auto}.side{display:flex;overflow-x:auto}.side .cap,.side .sep{display:none}.side button{white-space:nowrap;width:auto}.right{min-height:0;max-height:240px;overflow:auto;border-left:0;border-top:1px solid #e5e7eb}.right .tabs button{padding:6px}}
 </style>
 </head>
 <body>
@@ -193,8 +194,7 @@
 <div class="main">
   <!-- 左侧菜单 -->
   <div class="side" id="side">
-    <div class="cap">数据中心</div>
-    <button data-view="home">当前大盘</button>
+    <button data-view="home">大盘指数</button>
     <div class="grp">板块追踪</div>
     <button data-view="sector" class="sub">行业板块</button>
     <button data-view="theme" class="sub">热点赛道</button>
@@ -205,10 +205,10 @@
     <button data-view="ins">内部交易</button>
     <button data-view="earn">财报前瞻</button>
     <button data-view="cal">财经日历</button>
-    <div class="cap">我的交易</div>
+    <div class="sep"></div>
     <button data-view="hold">持仓</button>
     <button data-view="digest">今日汇总</button>
-    <div class="cap">我的频道</div>
+    <div class="sep"></div>
     <button data-view="videos">视频</button>
   </div>
 
@@ -364,7 +364,7 @@
     <div class="view" id="v-digest">
       <div id="digest"><p class="note">加载中…</p></div>
       <p class="note" style="line-height:1.9">信号共振：最近 7 天（约 5 个交易日）同一只股票出现 2 种以上信号 ｜ 内部人买入 = 多 ｜ 放量上涨 / 下跌 = 多 / 空（季度到期、指数调整日的放量不算）｜ 期权异动按金额多的一边：买入 Call、卖出 Put = 多，买入 Put、卖出 Call = 空 ｜ 底背离 / 顶背离 = 多 / 空 ｜ 同一种信号多次只算最新一次<br>
-        下面各框是各页面最新的几条，点标题打开对应页面，点代码打开 K 线图 ｜ EMA5 上穿 BBI：最新收完的那根日线 EMA5 从下方穿到 BBI 上方（范围同价格背离：板块、赛道、持仓/关注、智能选股），最多显示 8 只，百分比 = 收盘价离 BBI ｜ 后台每 30 分钟更新，收盘扫描后（约 16:30）是当天完整的汇总<br>
+        下面各框是各页面最新的几条，点标题打开对应页面，点代码打开 K 线图 ｜ EMA上穿BBI：最新收完的那根日线 EMA5 从下方穿到 BBI 上方（范围同价格背离：板块、赛道、持仓/关注、智能选股），最多显示 8 只，百分比 = 收盘价离 BBI ｜ 后台每 30 分钟更新，收盘扫描后（约 16:30）是当天完整的汇总<br>
         免责声明：仅为个人观点，不构成投资建议</p>
     </div>
     <div class="view" id="v-bbi">
@@ -719,7 +719,7 @@ async function loadDigest(){
   // 每一段单独一格，两行上下对齐
   const dir = (x, u) => x ? `<b class="${x.bull ? "bull" : "bear"}">${x.bull ? "偏多" : "偏空"}</b><span>${x.pct > 0 ? "+" : ""}${x.pct}%</span><span>${x.bars} ${u}</span>` : "<span>—</span><span></span><span></span>";
   let h = `<h2 class="hh" style="margin:0 4px 2px"><small style="margin-left:0;color:#111">${dt ? dt.updated : ""}</small></h2>`;
-  if (dt) h += `<div class="box" style="font-size:14px;line-height:2"><h3 ${go("home")}>当前大盘</h3>
+  if (dt) h += `<div class="box" style="font-size:14px;line-height:2"><h3 ${go("home")}>大盘指数</h3>
     ${dt.vix ? (z => `VIX <b style="color:${z[3]}">${dt.vix.value}</b>（<span class="${dt.vix.chg > 0 ? "bear" : "bull"}">${dt.vix.chg > 0 ? "+" : ""}${dt.vix.pct}%</span>）<b style="color:${z[3]}">${z[2]}</b><br>`)(VZ.find(z => dt.vix.value <= z[1]) || VZ[3]) : ""}
     <div style="display:inline-grid;grid-template-columns:repeat(10,max-content);column-gap:14px">${dt.items.map(it =>
       `<span>${it.name.replace(/（.*?）/g, "")}:</span><span>日线</span>${dir(it.d1, "天")}<span style="color:#ccc">|</span><span>4H</span>${dir(it.h4, "根")}`).join("")}</div></div>`;
