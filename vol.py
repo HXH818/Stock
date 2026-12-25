@@ -4,18 +4,19 @@
 #   每个工作日只扫两次：开盘 9:50 后第一次运行（看早盘特别异常的），收盘 16:20 后第一次运行（全天的量）
 import json
 import os
+import re
 import pandas as pd
 import requests
 import yfinance as yf
 from earnings import load, tracked, growth_list, us_list, BIG, TZ
 
 MIN_MID = 2e9            # 中大盘：市值下限 20 亿美元
-X_MIN = 3                # 成交量 ≥ 平时 3 倍才列出
+X_MIN = 2.5              # 成交量 ≥ 平时 2.5 倍才列出
 MIN_AVG_DOLLAR = 5e6     # 平时每天成交额至少 500 万美元（太冷门的不看）
 MIN_DOLLAR = 2e7         # 今天成交额至少 2000 万美元
 DAYS = 20                # 平时 = 前 20 个交易日平均
 KEEP = 5                 # 另外列出之前 5 个交易日（全天的量）
-VER = 4
+VER = 5
 
 def universe(today):
     sp = {m["ticker"]: m for m in load("sp500.json", [])}
@@ -31,6 +32,18 @@ def universe(today):
     for t in tracked(): cats.setdefault(t, []).append("持仓/关注")
     return cats, names
 
+SMALL = {"INC": "Inc", "CO": "Co", "LTD": "Ltd", "THE": "The", "AND": "and", "OF": "of", "PLC": "plc", "NEW": "New", "ONE": "One",
+         "OIL": "Oil", "GAS": "Gas", "AIR": "Air", "BIO": "Bio", "CAR": "Car", "SKY": "Sky", "SUN": "Sun", "BAY": "Bay", "NV": "NV"}
+
+def tidy(n):
+    """SEC 名称整理：去掉末尾的州名（如 / DE、/MD/）；全大写的改成首字母大写（3 个字母以内的当缩写保留大写）"""
+    n = re.sub(r"\s*/\s*[A-Z]{2,3}\s*/?\s*$", "", n.strip())
+    if n.upper() != n: return n
+    def word(w):
+        core = w.rstrip(",.")
+        return SMALL.get(core, core if len(core) <= 3 or not core.isalpha() else core.capitalize()) + w[len(core):]
+    return " ".join(word(w) for w in n.split())
+
 def sec_names(names):
     """其余公司的名称：SEC 的公司名单（失败就只显示代码）"""
     email = os.environ.get("SEC_EMAIL", "").strip()
@@ -39,7 +52,7 @@ def sec_names(names):
         r = requests.get("https://www.sec.gov/files/company_tickers.json",
                          headers={"User-Agent": f"HXH818-Stock {email}"}, timeout=30)
         for v in r.json().values():
-            names.setdefault(v["ticker"].upper().replace(".", "-"), v["title"])
+            names.setdefault(v["ticker"].upper().replace(".", "-"), tidy(v["title"]))
     except Exception as e:
         print("成交量：SEC 公司名单失败", type(e).__name__)
 
