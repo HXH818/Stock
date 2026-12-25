@@ -364,7 +364,7 @@
     <div class="view" id="v-digest">
       <div id="digest"><p class="note">加载中…</p></div>
       <p class="note" style="line-height:1.9">信号共振：最近 7 天（约 5 个交易日）同一只股票出现 2 种以上信号 ｜ 内部人买入 = 多 ｜ 放量上涨 / 下跌 = 多 / 空（季度到期、指数调整日的放量不算）｜ 期权异动按金额多的一边：买入 Call、卖出 Put = 多，买入 Put、卖出 Call = 空 ｜ 底背离 / 顶背离 = 多 / 空 ｜ 同一种信号多次只算最新一次<br>
-        下面各框是各页面最新的几条，点标题打开对应页面，点代码打开 K 线图 ｜ 后台每 30 分钟更新，收盘扫描后（约 16:30）是当天完整的汇总<br>
+        下面各框是各页面最新的几条，点标题打开对应页面，点代码打开 K 线图 ｜ EMA5 上穿 BBI：最新收完的那根日线 EMA5 从下方穿到 BBI 上方（范围同价格背离：板块、赛道、持仓/关注、智能选股），最多显示 8 只，百分比 = 收盘价离 BBI ｜ 后台每 30 分钟更新，收盘扫描后（约 16:30）是当天完整的汇总<br>
         免责声明：仅为个人观点，不构成投资建议</p>
     </div>
     <div class="view" id="v-bbi">
@@ -708,7 +708,7 @@ async function loadDiv(){
 /* 今日汇总：大盘 + 信号共振（cross.json）+ 放量、内部人买入、期权异动、背离、财报各列几条 */
 async function loadDigest(){
   const get = f => fetch(f + "?t=" + Date.now()).then(r => r.ok ? r.json() : null).catch(() => null);
-  const [cr, vo, ins, uo, ea, dv, dt] = await Promise.all(["cross.json", "vol.json", "insider.json", "uoa.json", "earnings.json", "div.json", "data.json"].map(get));
+  const [cr, vo, ins, uo, dv, dt] = await Promise.all(["cross.json", "vol.json", "insider.json", "uoa.json", "div.json", "data.json"].map(get));
   const go = v => `onclick="showView('${v}')" style="cursor:pointer"`;
   const tk = t => `<a onclick="openChart('${t}')">${t}</a>`;
   const col = d => d === "多" ? "#26a69a" : d === "空" ? "#ef5350" : "#888";
@@ -732,9 +732,9 @@ async function loadDigest(){
         <td>${c ? catTag(c, r.t) : ""}</td></tr>`; }).join("")}</tbody></table>`
     : `<p class="note" style="margin:6px 4px">最近 7 天没有同时出现 2 种信号的股票。</p>`;
   // 各页面的重点
-  // 每条分成几段（代码 / 数字 / 数字），宽度平均分，每段在自己的格子里居中
-  const box = (title, v, items) => `<div class="box"><h3 ${go(v)} title="点击打开这个页面">${title}</h3>${items.length ? items.map(x =>
-    `<div style="display:grid;grid-template-columns:repeat(${x.length},1fr);text-align:center;line-height:1.8;font-size:14px">${x.map(y => `<span>${y}</span>`).join("")}</div>`).join("") : '<div class="note">无</div>'}</div>`;
+  // 每条分成几段（代码 / 数字 / 数字），宽度平均分；第一段（代码）和最后一段左对齐，中间的居中
+  const box = (title, v, items) => `<div class="box"><h3 ${v ? go(v) + ' title="点击打开这个页面"' : ""}>${title}</h3>${items.length ? items.map(x =>
+    `<div style="display:grid;grid-template-columns:repeat(${x.length},1fr);line-height:1.8;font-size:14px">${x.map((y, i) => `<span style="text-align:${i === 0 || i === x.length - 1 ? "left" : "center"}">${y}</span>`).join("")}</div>`).join("") : '<div class="note">无</div>'}</div>`;
   let vd = vo && (vo.rows.length ? {date: vo.date, rows: vo.rows} : (vo.days || []).find(x => x.rows.length));
   const vItems = vd ? vd.rows.slice(0, 5).map(r => [tk(r.t), r.x + "倍", `<span class="${r.pct > 0 ? "bull" : "bear"}">${r.pct > 0 ? "+" : ""}${r.pct}%</span>`]) : [];
   const buys = ins ? ins.buys.filter(b => b.filed === ins.buys.reduce((m, x) => x.filed > m ? x.filed : m, "")) : [];
@@ -744,17 +744,17 @@ async function loadDigest(){
     const bull = (r.type === "call") === (r.side === "buy"); (sc[r.t] = sc[r.t] || [0, 0])[bull ? 0 : 1] += r.prem || 0; }
   const uItems = Object.entries(sc).filter(([, [a, b]]) => a !== b).sort((x, y) => Math.max(...y[1]) - Math.max(...x[1])).slice(0, 5)
     .map(([t, [a, b]]) => [tk(t), `<span style="color:${col(a > b ? "多" : "空")}">偏${a > b ? "多" : "空"}</span>`, usdWan(Math.max(a, b))]);
-  const today = new Date().toLocaleDateString("en-CA", {timeZone: "America/New_York"});
-  const next = ea ? ea.rows.map(r => r.date).filter(d => d > today).sort()[0] : null;
-  const eItems = next ? ea.rows.filter(r => r.date === next).map(r => [tk(r.t), r.when || ""]) : [];
+  const up = (cr && cr.ema_up) || [];
+  const eItems = up.slice(0, 8).map(r => [tk(r.t), r.cat, `<span class="${r.pct > 0 ? "bull" : "bear"}">${r.pct > 0 ? "+" : ""}${r.pct}%</span>`]);
   const dvRows = dv ? [...dv.rows].sort((a, b) => (b.date || "").localeCompare(a.date || "")) : [];
   const dItems = dvRows.slice(0, 6).map(r => [tk(r.t), `<span style="color:${col(r.bottom ? "多" : "空")}">${r.bottom ? "底背离" : "顶背离"}</span>`, (r.date || "").slice(5)]);
   h += `<div class="duo" style="grid-template-columns:repeat(5,1fr);margin-top:10px">
+    ${box(`EMA5 上穿 BBI${up.length ? " · " + up[0].date.slice(5) : ""}`, null, eItems)}
     ${box(`放量异动${vd ? " · " + vd.date.slice(5) : ""}`, "vol", vItems)}
     ${box(`内部交易${buys.length ? " · " + buys[0].filed.slice(5) : ""}`, "ins", iItems)}
     ${box(`期权异动${uo ? " · " + uo.updated.slice(5, 10) : ""}`, "uoa", uItems)}
     ${box("价格背离", "div", dItems)}
-    ${box(`财报前瞻${next ? " · " + next.slice(5) : ""}`, "earn", eItems.slice(0, 8))}</div>`;
+</div>`;
   $("digest").innerHTML = h;
 }
 

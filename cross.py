@@ -5,7 +5,9 @@
 #   同一种信号多次只算一种；≥ 2 种才列出；方向一致的排前面
 #   期权异动只保存最新一次扫描，所以每天的方向记在 cross_hist.json（保留 10 天）
 #   季度到期 / 指数调整日的放量不算（那天很多股票一起放量，和个股无关）
+# 另外：EMA5 上穿 BBI（日线，最近 1 个交易日），范围和价格背离一样（已保存日线的：指数、板块、赛道、持仓/关注、智能选股）
 import json
+import os
 import pandas as pd
 
 TZ = "America/New_York"
@@ -27,6 +29,41 @@ def special(ds):
     if x.weekday() != 4: return False
     nth, last = (x.day - 1) // 7 + 1, x.day + 7 > x.days_in_month
     return (nth == 3 and x.month % 3 == 0) or (x.month == 12 and nth == 2) or (x.month == 6 and last)
+
+UP_DAYS = 1                                   # EMA5 上穿 BBI：只列最近 1 个交易日（最新收完的那根日线）
+
+def ema_up(now):
+    import div
+    today = now.strftime("%Y-%m-%d")
+    closed = now.weekday() >= 5 or now.hour * 60 + now.minute >= 16 * 60 + 10
+    d = load("data.json", {})
+    cat = {"ES": "指数", "NQ": "指数"}
+    for x in d.get("sectors", []): cat[x["ticker"]] = "行业板块"
+    for x in d.get("themes", []): cat[x["ticker"]] = "热点赛道"
+    try:
+        with open("tracked.txt", encoding="utf-8") as f:
+            for t in (l.strip().upper() for l in f if l.strip() and not l.startswith("#")): cat.setdefault(t, "持仓/关注")
+    except FileNotFoundError:
+        pass
+    for r in load("screen.json", {}).get("rows", []): cat.setdefault(r["ticker"], "智能选股")
+    out = []
+    for t, c in cat.items():
+        j = load(f"charts/{t}.json", None)
+        if not j or j.get("nobbi"): continue
+        fr = j["frames"]["日线"] if "frames" in j else j
+        ds, cl = [div.day(x) for x in fr["d"]], fr["c"]
+        if not closed and ds and ds[-1] == today: ds, cl = ds[:-1], cl[:-1]   # 盘中：今天那根还没收完
+        if len(cl) < 30: continue
+        e = div.ema(cl, 5)
+        bbi = [None if i < 23 else (sum(cl[i - 2:i + 1]) / 3 + sum(cl[i - 5:i + 1]) / 6 + sum(cl[i - 11:i + 1]) / 12 + sum(cl[i - 23:i + 1]) / 24) / 4
+               for i in range(len(cl))]
+        for i in range(len(cl) - 1, max(len(cl) - 1 - UP_DAYS, 24), -1):
+            if e[i - 1] <= bbi[i - 1] and e[i] > bbi[i]:
+                out.append({"t": t, "name": j.get("name") or t, "cat": c, "date": ds[i],
+                            "pct": round((cl[-1] / bbi[-1] - 1) * 100, 1), "still": e[-1] > bbi[-1]})
+                break
+    out.sort(key=lambda r: (r["date"], r["pct"]), reverse=True)
+    return out
 
 def main():
     now = pd.Timestamp.now(tz=TZ)
@@ -88,7 +125,9 @@ def main():
                      "sigs": [{"k": k, **x} for k, x in sorted(s.items(), key=lambda kv: kv[1]["date"], reverse=True)]})
     rows.sort(key=lambda r: r["last"], reverse=True)
     rows.sort(key=lambda r: (r["dir"] == "分歧", -r["n"]))   # 先方向一致、再信号多；同样的按最新日期
-    out = {"ver": VER, "updated": now.strftime("%Y-%m-%d %H:%M") + " 美东", "from": start, "rows": rows}
+    try: up = ema_up(now)
+    except Exception as e: print("EMA5 上穿 BBI 失败:", type(e).__name__, e); up = []
+    out = {"ver": VER, "updated": now.strftime("%Y-%m-%d %H:%M") + " 美东", "from": start, "rows": rows, "ema_up": up}
     with open("cross.json", "w", encoding="utf-8") as f: json.dump(out, f, ensure_ascii=False)
     print(f"信号共振：{len(rows)} 只")
 
