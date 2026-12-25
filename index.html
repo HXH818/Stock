@@ -247,7 +247,7 @@
       <p class="note" style="line-height:1.9">内部人 = 高管、董事、持股 ≥10% 的大股东；买卖自家股票要在 2 个工作日内向美国证监会申报（Form 4），所以数据会晚 2 天左右<br>
         只看买入：内部人自掏腰包买自家股票（交易代码 P），说明他们看好公司；期权行权、股票奖励、赠与都不算，卖出（大多是交税、分散投资、计划减持）不列<br>
         列出的买入 = 金额 ≥ 100 万美元；或金额 ≥ 10 万美元且占他原有持股 ≥ 10%（或建仓，中大盘不适用）；或这家公司 90 天内 ≥ 3 位内部人买入（每笔 ≥ 5 万美元，金额小也列） ｜ 默认显示最近 30 天有买入的，可切换到 90 天；“N人买”按 90 天算 ｜ 白天每 30 分钟查一次 SEC 最新申报，凌晨再补全前一天 ｜ 日期 = 买入日（鼠标停在日期上可看申报日） ｜ 数据来自 SEC 原始申报，点日期可打开原文<br>
-        占持股 = 这次买入的股数 ÷ 他买入前的持股；超过 100% 显示倍数（如 1.5 倍 = 买入量是原持股的 1.5 倍）；建仓 = 买入前一股都没有 ｜ <b>N人买</b> = 90 天内有 N 位不同的内部人买入（每笔 ≥ 5 万美元） ｜ <b>间接</b> = 通过基金、信托、公司等持有 ｜ <b>机构大股东</b> = 只是持股 ≥10%、不在公司任职的基金或公司（如 Berkshire、日本生命），它们的买入多是战略投资或合同约定，不代表掌握公司内部信息，默认隐藏 ｜ 每家公司一行，显示最新的一笔买入；点“N人买”展开这家公司 90 天内的每一笔（谁、哪天、股数、成交价、金额、买后总持股） ｜ 买后总持股 = 买入后他在这份申报里各账户（直接 + 间接）的持股合计 ｜ <b>统一购买</b> = 同一天多人买入相同股数和价格，多半是公司统一安排，合并成一行、不算进“N人买” ｜ <b>计划</b> = 按事先定好的交易计划买入，主动性弱一些 ｜ 现价后的 % = 现价比他的成交价<br>
+        占持股 = 这次买入的股数 ÷ 他买入前的持股；超过 100% 显示倍数（如 1.5 倍 = 买入量是原持股的 1.5 倍）；建仓 = 买入前一股都没有 ｜ <b>N人买</b> = 90 天内有 N 位不同的内部人买入（每笔 ≥ 5 万美元） ｜ <b>间接</b> = 通过基金、信托、公司等持有 ｜ <b>机构大股东</b> = 只是持股 ≥10%、不在公司任职的基金或公司（如 Berkshire、日本生命），它们的买入多是战略投资或合同约定，不代表掌握公司内部信息，默认隐藏 ｜ 每家公司一行，显示最新的一笔买入；点“N人买”展开这家公司 90 天内的每一笔（谁、哪天、股数、成交价、金额、总持股） ｜ 总持股 = 买入后他在这份申报里各账户（直接 + 间接）的持股合计 ｜ <b>统一购买</b> = 同一天多人买入相同股数和价格，多半是公司统一安排，合并成一行、不算进“N人买” ｜ <b>计划</b> = 按事先定好的交易计划买入，主动性弱一些 ｜ 现价后的 % = 现价比他的成交价<br>
         类别里 <span style="color:#f7a600">持仓</span> / <span style="color:#2962ff">关注</span> = 你的持仓或关注 ｜ 范围：优质 + 龙头 + 成长 + <b>标普500</b>（其余成分股） + <b>中大盘</b>（市值 ≥ 20 亿美元的其他美国公司，质量参差，要自己判断） + 你的全部持仓/关注（不限市值）<br>
         免责声明：仅为个人观点，不构成投资建议</p>
     </div>
@@ -664,6 +664,7 @@ async function loadEarn(){
 }
 
 /* MACD 背离（div.json）：底背离、顶背离两张表，最近确认的在前 */
+let divNewest = "";
 async function loadDiv(){
   const d = await fetch("div.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).catch(() => null);
   if (!d) { $("divBody").innerHTML = '<p class="note">还没有数据：下一次后台更新时会自动生成。</p>'; return; }
@@ -680,7 +681,7 @@ async function loadDiv(){
       const cat = r.cat === "持仓/关注" ? catLabel(r.cat, r.t) : r.cat;
       const ext = bottom ? (b.lo52 == null ? "—" : b.lo52 <= 0.05 ? '<span class="bear">新低</span>' : "+" + b.lo52 + "%")
                          : (b.hi52 == null ? "—" : b.hi52 >= -0.05 ? '<span class="bull">新高</span>' : b.hi52 + "%");
-      return `<tr><td>${r.date.slice(5)}</td>
+      return `<tr${r.date === divNewest ? ` style="background:#fff4dc" title="最新一天（${divNewest.slice(5)}）的信号"` : ""}><td>${r.date.slice(5)}</td>
         <td><a onclick="openChart('${r.t}')">${r.t}</a>${warn ? ' <span title="背离方向和你的仓位相反" style="color:#f7a600">⚠</span>' : ""}</td>
         <td title="${r.name}">${r.name.replace(/([\u4e00-\u9fff])\s+(?=[A-Za-z0-9])|([A-Za-z0-9])\s+(?=[\u4e00-\u9fff])/g, "$1$2")}</td>
         <td>$${r.last}</td><td>${ext}</td><td>${bb(r.h4)}</td><td>${bb(b)}</td>
@@ -690,6 +691,7 @@ async function loadDiv(){
           : r.ago === 0 ? '<span class="bull">今天确认</span>' : r.ago + "天前确认"}</td>
         <td>${catTag(r.cat, r.t)}</td></tr>`; }).join("")}</tbody></table>`;
   const B = d.rows.filter(r => r.bottom), T = d.rows.filter(r => !r.bottom);
+  divNewest = d.rows.reduce((m, r) => r.date > m ? r.date : m, "");   // 最新日期的那几行加深背景（底背离、顶背离两张表一起比）
   const today = bt => { const x = d.rows.filter(r => r.bottom === bt && (r.wait ? r.new : r.ago === 0));
     return x.length ? x.map(r => `<a onclick="openChart('${r.t}')" style="color:${bt ? "#26a69a" : "#ef5350"}">${r.t}</a>`).join("、") : "无"; };
   $("divBody").innerHTML = `<div class="breadth" style="display:grid;grid-template-columns:1fr 1fr"><span>今日底背离：<b>${today(true)}</b></span><span>今日顶背离：<b>${today(false)}</b></span></div>
@@ -720,7 +722,7 @@ async function loadIns(){
   $("insUpd").textContent = d.updated;
   const mine = new Set([...holds, ...shorts, ...opts].map(h => h.t).concat(watch));
   const tag = (t, c, tip) => `<span class="ecat" style="border-color:${c};color:${c}" title="${tip}">${t}</span>`;
-  const head = "<tr><th>日期</th><th>代码</th><th>名称</th><th>职务</th><th>股数</th><th>成交价</th><th>金额</th><th title='买入后他的总持股（这份申报里直接 + 间接各账户合计）'>买后总持股</th><th>占持股</th><th>现价</th><th>类别</th></tr>";
+  const head = "<tr><th>日期</th><th>代码</th><th>名称</th><th>职务</th><th>股数</th><th>成交价</th><th>金额</th><th title='买入后他的总持股（这份申报里直接 + 间接各账户合计）' style='text-align:center'>总持股</th><th>占持股</th><th>现价</th><th>类别</th></tr>";
   const inst = $("insInst").checked;                        // 默认隐藏只是持股 ≥10% 的机构/大股东（不是高管、董事）
   
   const days = +$("insDays").value;                         // 默认看最近 30 天有买入的（合并行里可能包含更早的几次）
@@ -738,7 +740,7 @@ async function loadIns(){
         <td>${sub ? "" : `<a onclick="openChart('${r.t}')">${r.t}</a>${r.cluster && !sub ? ` <span class="ecat" style="border-color:#26a69a;color:#26a69a;cursor:pointer" onclick="insToggle(null, '${r.t}')" title="90 天内有几位不同的内部人买入（每笔 ≥ 5 万美元）。点击看每个人买了什么">${typeof r.cluster === "number" ? r.cluster : "多"}人买</span>` : ""}`}</td>
         <td title="${r.name}">${sub ? "" : r.name}</td><td title="${(r.members ? r.members.join("、") : r.who) + (r.group ? `\n${r.group} 人同一天买入相同股数和价格，多半是公司统一安排` : "") + (r.indirect.length ? "\n通过 " + r.indirect.join("、") + " 持有" : "") + (r.plan ? "\n按事先定好的交易计划（10b5-1）买入" : "")}">${r.group ? r.who : r.pos}${(() => { const n = sub || r.group ? 0 : (all90[r.t] || []).filter(x => x.who === r.who && !x.group).length;   // 同一人 90 天内买了几次：右上角标“N次”，点击展开
           return n > 1 ? `<sup style="color:#2962ff;font-size:11px;font-weight:600;cursor:pointer" onclick="insToggle(null, '${r.t}')" title="他 90 天内买了 ${n} 次，点击看每一次">${n}次</sup>` : ""; })()}</td>
-        <td title="${r.shares.toLocaleString()} 股">${cnUnit(r.shares)}${r.group ? ` <span style="color:#888">×${r.group}</span>` : ""}</td><td>$${r.price.toFixed(2)}</td><td><b>${usdWan(r.value)}</b></td><td title="${r.hold ? r.hold.toLocaleString() + " 股" : ""}">${r.hold ? cnUnit(r.hold) : "—"}</td>
+        <td title="${r.shares.toLocaleString()} 股">${cnUnit(r.shares)}${r.group ? ` <span style="color:#888">×${r.group}</span>` : ""}</td><td>$${r.price.toFixed(2)}</td><td><b>${usdWan(r.value)}</b></td><td title="${r.hold ? r.hold.toLocaleString() + " 股" : ""}" style="text-align:center">${r.hold ? cnUnit(r.hold) : "—"}</td>
         <td>${r.new ? tag("建仓", "#26a69a", "买入前一股都没有") : r.pct == null ? "—" : r.pct > 1 ? tag(r.pct.toFixed(r.pct >= 10 ? 0 : 1) + " 倍", "#26a69a", "这次买入的股数是他原有持股的 " + r.pct.toFixed(1) + " 倍") : (r.pct * 100).toFixed(r.pct < 0.01 ? 2 : 0) + "%"}</td>
         <td>${r.last ? "$" + r.last.toFixed(2) + (ch == null ? "" : ` <span class="${ch >= 0 ? "bull" : "bear"}">${ch >= 0 ? "+" : ""}${ch.toFixed(1)}%</span>`) : "—"}</td>
         <td>${sub ? "" : r.cats.map(c => catTag(c, r.t)).join("")}</td>
@@ -776,7 +778,7 @@ function renderUoa(){
     if (c === "strike") return kpx(r.strike);
     if (c === "exp") return r.exp.slice(5);
     if (c === "vol" || c === "oi") return r[c].toLocaleString("en-US");
-    if (c === "x") return `<b>${r.x >= 100 ? Math.round(r.x) : r.x} 倍</b>`;
+    if (c === "x") return `<b>${Math.round(r.x)} 倍</b>`;
     if (c === "otm") return `${r.otm > 0 ? "+" : ""}${r.otm}%`;
     if (c === "prem") return wan(r.prem) + " 美元";
     if (c === "side") return r.side === "buy" ? "偏买入" : r.side === "sell" ? "偏卖出" : '<span style="color:#aaa">不确定</span>';
