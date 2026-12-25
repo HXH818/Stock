@@ -295,40 +295,15 @@ if __name__ == "__main__":
     with open("data.json", "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False)
 
-    # MACD 背离扫描（读刚保存的 K 线，写入 div.json）
-    try:
-        import div
-        div.main()
-    except Exception as e:
-        print("失败: 背离", e)
-    # 指数期权仓位（SPX/SPY、NDX/QQQ），写入 options.json；失败不影响上面的数据
-    try:
-        import options
-        options.main()
-    except Exception as e:
-        print("失败: 期权", e)
-    # 期权异动扫描（约每小时一次，写入 uoa.json）
-    try:
-        import uoa
-        uoa.main()
-    except Exception as e:
-        print("失败: 期权异动", e)
-    # 成交量异常（每个工作日开盘后、收盘后各扫一次，写入 vol.json）
-    try:
-        import vol
-        vol.main()
-    except Exception as e:
-        print("失败: 成交量异常", e)
-    # 财报日历（每天一次，写入 earnings.json）
-    try:
-        import earnings
-        earnings.main()
-    except Exception as e:
-        print("失败: 财报", e)
-    # 内部交易（每天一次，写入 insider.json）
-    try:
-        import insider
-        insider.main()
-    except Exception as e:
-        print("失败: 内部交易", e)
+    # 各模块的运行状态记在 status.json（连续失败会发 Telegram 提醒，网页顶部也会显示）
+    import status
+    status.mark("行情", bool(out["items"]), None if out["items"] else "没有拿到数据")
+    def mod(name):
+        return lambda: __import__(name).main()
+    status.run("背离", mod("div"))               # MACD 背离扫描（读刚保存的 K 线，写入 div.json）
+    status.run("期权", mod("options"))           # 指数期权仓位（SPX/SPY、NDX/QQQ），写入 options.json
+    status.run("期权异动", mod("uoa"))           # 期权异动扫描，写入 uoa.json
+    status.run("放量异动", mod("vol"))           # 成交量异常（每个工作日开盘后、收盘后各扫一次），写入 vol.json
+    status.run("财报", mod("earnings"))          # 财报日历（每天一次），写入 earnings.json
+    status.run("内部交易", mod("insider"))       # 内部交易，写入 insider.json
     print(json.dumps({k: out[k] for k in ("updated", "items")}, ensure_ascii=False, indent=1))

@@ -206,4 +206,5 @@ def main():
     print(f"选股完成：宽度 {out['breadth']}，优质公司 {len(rows)} 家，其中站上 BBI {sum(r['bull'] for r in rows)} 家")
 
 if __name__ == "__main__":
-    main()
+    import status
+    status.run("选股", main)

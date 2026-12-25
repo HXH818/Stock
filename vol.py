@@ -112,7 +112,7 @@ def main():
             r = check(t, k, -1, names, cats)
             if r: rows.append(r)
     if got < len(tk) * 0.5:
-        print(f"成交量异常：雅虎只拿到 {got}/{len(tk)} 只，这次不保存"); return
+        raise RuntimeError(f"雅虎只拿到 {got}/{len(tk)} 只，这次不保存")
     rows.sort(key=lambda r: -r["x"])
     days = [{"date": d, "rows": sorted(past[d], key=lambda r: -r["x"])[:200]} for d in sorted(past, reverse=True)[:KEEP]]
     out = {"ver": VER, "updated": now.strftime("%Y-%m-%d %H:%M") + " 美东", "n": got, "intraday": slot != "close",
