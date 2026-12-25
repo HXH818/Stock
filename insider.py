@@ -68,6 +68,9 @@ def fnum(s):
     try: return float(s)
     except Exception: return None
 
+# 增发认购：买入那几笔的脚注提到增发 / 配售（认购公司新发的股票，不是在二级市场主动买）
+OFFER_RE = re.compile(r"offering|underwrit|private placement|\bPIPE\b|subscription agreement|securities purchase agreement", re.I)
+
 def parse(txt, url):
     """一份 Form 4 → 一条汇总后的买入（同一份申报里的多笔买入合并）；没有买入返回 None"""
     m = re.search(r"<XML>(.*?)</XML>", txt, re.S)
@@ -86,7 +89,7 @@ def parse(txt, url):
         rel["title"] = re.sub(r"\s+", " ", (doc.findtext("remarks") or "").strip())[:80]
     plan = (doc.findtext("aff10b5One") or "").strip().lower() in ("1", "true")
     hold = {}                                               # 每种持有方式交易后的持股（用来算原有持股）
-    sh = value = 0; date = None; ind = set()
+    sh = value = 0; date = None; ind = set(); refs = set()
     for x in doc.findall("nonDerivativeTable/*"):
         key = (val(x, "securityTitle"), val(x, "ownershipNature/directOrIndirectOwnership"), val(x, "ownershipNature/natureOfOwnership"))
         after = fnum(val(x, "postTransactionAmounts/sharesOwnedFollowingTransaction"))
@@ -97,14 +100,24 @@ def parse(txt, url):
         n, px = fnum(val(x, "transactionAmounts/transactionShares")), fnum(val(x, "transactionAmounts/transactionPricePerShare"))
         if not n or not px: continue
         sh += n; value += n * px
+        refs |= {f.get("id") for f in x.iter("footnoteId")}
         d = val(x, "transactionDate"); date = max(date or d, d)
         if key[1] == "I": ind.add(key[2] or "间接")
     if not sh: return None
+    fn = {f.get("id"): " ".join(f.itertext()) for f in doc.findall("footnotes/footnote")}
+    offer = any(OFFER_RE.search(fn.get(i) or "") for i in refs)
     total = sum(hold.values())
     before = total - sh
     return {"t": t, "icik": icik, "date": date[:10], "who": who.title(), "pos": position(rel), "shares": int(sh), "price": round(value / sh, 2),
             "value": round(value), "pct": round(sh / before, 4) if before > 0 else None, "new": before <= 0,
-            "indirect": sorted(ind), "plan": plan, "url": url}
+            "indirect": sorted(ind), "plan": plan, "offer": offer, "url": url}
+
+def offer_of(url):
+    """以前缓存的申报没有"增发认购"标记：按网址重新下载这一份，只看脚注"""
+    m = re.search(r"/data/\d+/(\d{10})(\d{2})(\d{6})/$", url or "")
+    if not m: return None
+    r = parse(get(url + "-".join(m.groups()) + ".txt") or "", "")
+    return bool(r and r.get("offer"))
 
 LIVE_URL = "https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=4&company=&dateb=&owner=include&count=100&output=atom&start={}"
 
@@ -304,6 +317,7 @@ def main():
         return {**top, "shares": sh, "value": val, "price": round(val / sh, 2) if sh else top["price"],
                 "pct": (sh / (hold - sh)) if hold and hold > sh else None, "new": bool(hold) and hold == sh,
                 "indirect": sorted({x for r in rs for x in r["indirect"]}), "plan": any(r["plan"] for r in rs),
+                "offer": any(r.get("offer") for r in rs) if all("offer" in r for r in rs) else top.get("offer"),
                 "filed": max(r.get("filed") or "" for r in rs), "merged": len(rs)}
     mine = [m for m in (one(rs) for rs in sd.values()) if m["value"] >= MIN_CLUSTER_VALUE]
     people = {}                                              # 每家公司 90 天内买入的内部人
@@ -344,6 +358,17 @@ def main():
         r.update({**names.get(r["t"], {"name": r["t"], "sector": ""}), "cats": cats[r["t"]], "last": last.get(r["t"]),
                   "cluster": len(people.get(r["t"], ())) if len(people.get(r["t"], ())) >= 2 else 0})   # 90 天内几位内部人买入（≥ 2 才标）
     big.sort(key=lambda r: (r["date"], r["value"]), reverse=True)
+    # 增发认购标记：新申报解析时就有；以前缓存的按网址补查一次（结果存 insider_offer.json，每次最多补 40 份）
+    oc, n_off = load("insider_offer.json", {}), 0
+    for r in big:
+        if r.get("offer") is not None or r.get("group"): continue
+        if r["url"] in oc: r["offer"] = oc[r["url"]]; continue
+        if n_off >= 40 or time.time() - t0 > TIME_LIMIT: continue
+        try:
+            oc[r["url"]] = r["offer"] = offer_of(r["url"]); n_off += 1
+        except Exception as e:
+            print("增发认购补查失败:", r["url"], type(e).__name__)
+    with open("insider_offer.json", "w", encoding="utf-8") as f: json.dump(oc, f)
     out = {"ver": VER, "run_date": today, "pending": len(bf_ciks), "missing": sorted(set(missing)), "updated": now.strftime("%Y-%m-%d %H:%M") + " 美东", "n": len(cats), "days": DAYS, "buys": big}
     with open("insider.json", "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False)
