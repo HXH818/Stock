@@ -724,7 +724,7 @@ async function loadDigest(){
   if (dt) h += `<div class="box" style="font-size:14px;line-height:2"><h3 ${go("home")}>大盘指数</h3>
     ${dt.vix ? (z => `VIX <b style="color:${z[3]}">${dt.vix.value}</b>（<span class="${dt.vix.chg > 0 ? "bear" : "bull"}">${dt.vix.chg > 0 ? "+" : ""}${dt.vix.pct}%</span>）<b style="color:${z[3]}">${z[2]}</b><br>`)(VZ.find(z => dt.vix.value <= z[1]) || VZ[3]) : ""}
     <div style="display:inline-grid;grid-template-columns:repeat(10,max-content);column-gap:14px">${dt.items.map(it =>
-      `<span>${it.name.replace(/（.*?）/g, "")}:</span><span>日线</span>${dir(it.d1, "天")}<span style="color:#ccc">|</span><span>4H</span>${dir(it.h4, "根")}`).join("")}</div></div>`;
+      `<span>${it.name}:</span><span>日线</span>${dir(it.d1, "天")}<span style="color:#ccc">|</span><span>4H</span>${dir(it.h4, "根")}`).join("")}</div></div>`;
   h += `<div class="edate">信号共振<small>最近 7 天（约 5 个交易日）同一只股票出现 2 种以上信号${cr ? " ｜ " + cr.updated : ""}</small></div>`;
   h += rows.length ? `<table class="sc etab earnt" style="table-layout:fixed"><colgroup>${W.map(w => `<col style="width:${w}%">`).join("")}</colgroup>
     <thead><tr><th>代码</th><th>名称</th><th>方向</th><th>几种</th><th>信号</th><th>日线</th><th>类别</th></tr></thead><tbody>${rows.map(r => {
