@@ -24,7 +24,7 @@
   .side .cap{font-size:12px;color:#999;margin:6px 10px}
   .side button{display:block;width:100%;text-align:left;background:none;border:0;color:#333;font-size:15px;padding:10px 12px;border-radius:6px;cursor:pointer}
   .side button.on{background:#e8eefc;color:#2962ff;font-weight:600}
-  .side .sep{border-top:1px solid #e5e7eb;margin:8px 10px}
+  .side .sep{border-top:1px solid #2962ff;margin:8px 10px}
   .side .grp{font-size:15px;color:#333;padding:10px 12px 4px}
   .side button.sub{font-size:14px;padding:7px 8px 7px 22px}
   .center{display:flex;flex-direction:column;min-height:0;overflow:auto;padding:4px 8px;scrollbar-gutter:stable}   /* 不管有没有滚动条都预留位置，页面宽度才一致 */
@@ -194,6 +194,7 @@
 <div class="main">
   <!-- 左侧菜单 -->
   <div class="side" id="side">
+    <div class="sep" style="margin-top:4px"></div>
     <button data-view="home">大盘指数</button>
     <div class="grp">板块追踪</div>
     <button data-view="sector" class="sub">行业板块</button>
@@ -714,7 +715,8 @@ async function loadDigest(){
   const col = d => d === "多" ? "#26a69a" : d === "空" ? "#ef5350" : "#888";
   // 信号共振
   const rows = (cr && cr.rows) || [];
-  const W = [7, 16, 7, 6, 45, 9, 10];
+  const W = [9, 19, 10, 8, 29, 12, 13];
+  const sname = x => ({"内部人买入": "内部交易", "放量": x.d === "多" ? "放量上涨" : "放量下跌", "背离": "价格背离"})[x.k] || x.k;
   // 大盘：VIX + ES / NQ 的日线、4H
   // 每一段单独一格，两行上下对齐
   const dir = (x, u) => x ? `<b class="${x.bull ? "bull" : "bear"}">${x.bull ? "偏多" : "偏空"}</b><span>${x.pct > 0 ? "+" : ""}${x.pct}%</span><span>${x.bars} ${u}</span>` : "<span>—</span><span></span><span></span>";
@@ -729,7 +731,7 @@ async function loadDigest(){
       const b = r.bbi, c = r.cats.includes("持仓/关注") && catTag("持仓/关注", r.t) ? "持仓/关注" : r.cats[0];
       return `<tr><td>${tk(r.t)}</td><td title="${r.name}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r.name}</td>
         <td style="color:${col(r.dir)};font-weight:600">${r.dir === "分歧" ? "多空分歧" : "偏" + r.dir}</td><td>${r.n}</td>
-        <td style="text-align:center;white-space:normal;overflow:visible">${r.sigs.map(x => `<span style="display:inline-block;margin:1px 5px;white-space:nowrap"><b style="color:${col(x.d)}">${x.k}</b> ${x.date.slice(5)} ${x.txt}</span>`).join("")}</td>
+        <td style="text-align:center;white-space:normal;overflow:visible">${r.sigs.map(x => `<span style="color:${col(x.d)};white-space:nowrap" title="${x.date.slice(5)} ${x.txt}">${sname(x)}</span>`).join(" + ")}</td>
         <td>${b && b.pct != null ? `<span class="${b.bull ? "bull" : "bear"}">${b.bull ? "▲" : "▼"} ${b.pct > 0 ? "+" : ""}${b.pct}%</span>` : "—"}</td>
         <td>${c ? catTag(c, r.t) : ""}</td></tr>`; }).join("")}</tbody></table>`
     : `<p class="note" style="margin:6px 4px">最近 7 天没有同时出现 2 种信号的股票。</p>`;
@@ -749,7 +751,7 @@ async function loadDigest(){
   const uItems = Object.entries(sc).filter(([, [a, b]]) => a !== b).sort((x, y) => Math.max(...y[1]) - Math.max(...x[1])).slice(0, 5)
     .map(([t, [a, b]]) => [tk(t), `<span style="color:${col(a > b ? "多" : "空")}">偏${a > b ? "多" : "空"}</span>`, usdWan(Math.max(a, b))]);
   const up = (cr && cr.ema_up) || [];
-  const eItems = up.slice(0, 8).map(r => [tk(r.t), r.cat, `<span class="${r.pct > 0 ? "bull" : "bear"}">${r.pct > 0 ? "+" : ""}${r.pct}%</span>`]);
+  const eItems = up.slice(0, 8).map(r => [tk(r.t), `<span class="${r.pct > 0 ? "bull" : "bear"}">${r.pct > 0 ? "+" : ""}${r.pct}%</span>`, r.cat]);
   const dvRows = dv ? [...dv.rows].sort((a, b) => (b.date || "").localeCompare(a.date || "")) : [];
   const dDay = dvRows.length ? dvRows[0].date : "";                    // 只保留最新一天
   const dItems = dvRows.filter(r => r.date === dDay).map(r => [tk(r.t), `<span style="color:${col(r.bottom ? "多" : "空")}">${r.bottom ? "底背离" : "顶背离"}</span>`, r.cat || ""]);
