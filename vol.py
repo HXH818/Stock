@@ -14,7 +14,8 @@ X_MIN = 3                # 成交量 ≥ 平时 3 倍才列出
 MIN_AVG_DOLLAR = 5e6     # 平时每天成交额至少 500 万美元（太冷门的不看）
 MIN_DOLLAR = 2e7         # 今天成交额至少 2000 万美元
 DAYS = 20                # 平时 = 前 20 个交易日平均
-VER = 2
+KEEP = 5                 # 另外列出之前 5 个交易日（全天的量）
+VER = 4
 
 def universe(today):
     sp = {m["ticker"]: m for m in load("sp500.json", [])}
@@ -48,6 +49,18 @@ def bbi_of(c):
     last = float(c.iloc[-1])
     return {"bull": bool(last > b), "pct": round((last / b - 1) * 100, 1)}
 
+def check(t, k, j, names, cats):
+    """k = 日线（收盘价、成交量）；看第 j 根日线是不是放量（跟它前面 20 根比）"""
+    k = k.iloc[:len(k) + j + 1] if j < -1 else k
+    if len(k) < 12: return None
+    v, c = float(k["Volume"].iloc[-1]), float(k["Close"].iloc[-1])
+    avg, pc = float(k["Volume"].iloc[:-1].tail(DAYS).mean()), float(k["Close"].iloc[-2])
+    if avg <= 0 or v <= 0 or not c: return None
+    x = v / avg
+    if x >= X_MIN and avg * c >= MIN_AVG_DOLLAR and v * c >= MIN_DOLLAR:
+        return {"t": t, "name": names.get(t, t), "cats": cats[t], "last": round(c, 2), "pct": round((c / pc - 1) * 100, 2),
+                "vol": int(v), "avg": round(avg), "x": round(x, 1), "dollar": round(v * c), "bbi": bbi_of(k["Close"])}
+
 def main():
     now = pd.Timestamp.now(tz=TZ)
     today, hm = now.strftime("%Y-%m-%d"), now.hour * 60 + now.minute
@@ -59,7 +72,7 @@ def main():
     cats, names = universe(today)
     sec_names(names)
     tk = sorted(cats)
-    rows, got, last_day = [], 0, ""
+    rows, past, got, last_day = [], {}, 0, ""
     for i in range(0, len(tk), 200):
         part = tk[i:i + 200]
         try:
@@ -76,21 +89,21 @@ def main():
             got += 1
             d = k.index[-1].strftime("%Y-%m-%d")
             last_day = max(last_day, d)
+            first = -2 if d == today else -1                     # 之前的交易日 = 今天之前的最后 5 根日线
+            for j in range(first, first - KEEP, -1):
+                if len(k) + j < 12: break
+                r = check(t, k, j, names, cats)
+                past.setdefault(k.index[j].strftime("%Y-%m-%d"), [])
+                if r: past[k.index[j].strftime("%Y-%m-%d")].append(r)
             if d != today: continue                              # 今天没有日线 = 休市或还没数据
-            v, c = float(k["Volume"].iloc[-1]), float(k["Close"].iloc[-1])
-            past = k["Volume"].iloc[:-1].tail(DAYS)
-            avg, pc = float(past.mean()), float(k["Close"].iloc[-2])
-            if avg <= 0 or v <= 0 or not c: continue
-            x = v / avg
-            if x >= X_MIN and avg * c >= MIN_AVG_DOLLAR and v * c >= MIN_DOLLAR:
-                rows.append({"t": t, "name": names.get(t, t), "cats": cats[t], "last": round(c, 2),
-                             "pct": round((c / pc - 1) * 100, 2), "vol": int(v), "avg": round(avg), "x": round(x, 1),
-                             "dollar": round(v * c), "bbi": bbi_of(k["Close"])})
+            r = check(t, k, -1, names, cats)
+            if r: rows.append(r)
     if got < len(tk) * 0.5:
         print(f"成交量异常：雅虎只拿到 {got}/{len(tk)} 只，这次不保存"); return
     rows.sort(key=lambda r: -r["x"])
+    days = [{"date": d, "rows": sorted(past[d], key=lambda r: -r["x"])[:200]} for d in sorted(past, reverse=True)[:KEEP]]
     out = {"ver": VER, "updated": now.strftime("%Y-%m-%d %H:%M") + " 美东", "n": got, "intraday": slot != "close",
-           "date": today, "scan": slot or done, "closed": last_day != today, "rows": rows[:200]}
+           "date": today, "scan": slot or done, "closed": last_day != today, "rows": rows[:200], "days": days}
     with open("vol.json", "w", encoding="utf-8") as f: json.dump(out, f, ensure_ascii=False)
     print(f"成交量异常完成：检查 {got} 家，放量 {len(rows)} 家")
 

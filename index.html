@@ -268,7 +268,7 @@
       <div id="volBody"><p class="note">加载中…</p></div>
       <p class="note" style="line-height:1.9">范围：和内部交易一样（优质 + 龙头 + 成长 + 标普500 + 中大盘（市值 ≥ 20 亿美元的其他美国公司）+ 你的全部持仓/关注）｜ 每个工作日扫两次：开盘 9:50 后一次、收盘 16:20 后一次（中间不更新）<br>
         倍数 = 今天的成交量 ÷ 平时（前 20 个交易日平均每天的成交量）｜ 列出：倍数 ≥ 3，今天成交额 ≥ 2000 万美元，平时每天成交额 ≥ 500 万美元（太冷门的不看）<br>
-        开盘扫描的量只有开盘约 20 分钟，那时能到 3 倍的都是特别异常的（多半有新闻、财报）；收盘扫描是全天的量，名单最全 ｜ 放量上涨 / 放量下跌 = 今天涨或跌、并且放量 ｜ 日线 = 收盘价在 BBI 上方▲ / 下方▼ ｜ 点代码打开 K 线图<br>
+        开盘扫描的量只有开盘约 20 分钟，那时能到 3 倍的都是特别异常的（多半有新闻、财报）；收盘扫描是全天的量，名单最全 ｜ 下面另外列出之前 5 个交易日（都是全天的量） ｜ 放量上涨 / 放量下跌 = 今天涨或跌、并且放量 ｜ 日线 = 收盘价在 BBI 上方▲ / 下方▼ ｜ 点代码打开 K 线图<br>
         类别里 <span style="color:#f7a600">持仓</span> / <span style="color:#2962ff">关注</span> = 你的持仓或关注 ｜ 放量常见原因：财报、新闻、指数调整、期权到期，要自己查原因 ｜ 免责声明：仅为个人观点，不构成投资建议</p>
     </div>
     <div class="view" id="v-theme">
@@ -713,18 +713,23 @@ async function loadVol(){
   $("volUpd").textContent = d.updated + (d.intraday ? "（开盘扫描，只有开盘约 20 分钟的量）" : "（收盘扫描，全天的量）") + " ｜ 检查 " + d.n + " 家";
   const big = v => v >= 1e9 ? (v / 1e9).toFixed(2) + "B" : v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e3 ? Math.round(v / 1e3) + "K" : v;
   const W = [7, 18, 8, 8, 10, 10, 8, 10, 9, 12];
-  const up = d.rows.filter(r => r.pct > 0), dn = d.rows.filter(r => r.pct < 0);
   const list = (rs, c) => rs.length ? rs.slice(0, 12).map(r => `<a onclick="openChart('${r.t}')" style="color:${c}">${r.t}</a>`).join("、") + (rs.length > 12 ? ` 等 ${rs.length} 家` : "") : "无";
-  const rows = d.rows.map(r => { const b = r.bbi, c = r.cats.includes("持仓/关注") && catTag("持仓/关注", r.t) ? "持仓/关注" : r.cats[0];
-    return `<tr><td><a onclick="openChart('${r.t}')">${r.t}</a></td>
-      <td title="${r.name}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r.name}</td>
-      <td>$${r.last}</td><td class="${r.pct > 0 ? "bull" : r.pct < 0 ? "bear" : ""}">${r.pct > 0 ? "+" : ""}${r.pct}%</td>
-      <td>${big(r.vol)}</td><td>${big(r.avg)}</td><td style="font-weight:600">${r.x}倍</td><td>$${big(r.dollar)}</td>
-      <td>${b && b.pct != null ? `<span class="${b.bull ? "bull" : "bear"}">${b.bull ? "▲" : "▼"} ${b.pct > 0 ? "+" : ""}${b.pct}%</span>` : "—"}</td>
-      <td>${catTag(c, r.t)}</td></tr>`; }).join("");
-  $("volBody").innerHTML = `<div class="breadth" style="display:grid;grid-template-columns:1fr 1fr"><span>放量上涨：<b>${list(up, "#26a69a")}</b></span><span>放量下跌：<b>${list(dn, "#ef5350")}</b></span></div>` +
-    (d.rows.length ? `<table class="sc etab earnt" style="table-layout:fixed"><colgroup>${W.map(w => `<col style="width:${w}%">`).join("")}</colgroup><thead><tr><th>代码</th><th>名称</th><th>现价</th><th>涨跌%</th><th>今天成交量</th><th title="前 20 个交易日平均每天的成交量">平时</th><th>倍数</th><th>成交额</th><th>日线</th><th>类别</th></tr></thead><tbody>${rows}</tbody></table>`
-      : `<p class="note" style="margin:6px 4px">${d.closed ? "今天休市。" : "这次扫描没有放量的股票。"}</p>`);
+  const section = (rs, empty) => {
+    const up = rs.filter(r => r.pct > 0), dn = rs.filter(r => r.pct < 0);
+    const rows = rs.map(r => { const b = r.bbi, c = r.cats.includes("持仓/关注") && catTag("持仓/关注", r.t) ? "持仓/关注" : r.cats[0];
+      return `<tr><td><a onclick="openChart('${r.t}')">${r.t}</a></td>
+        <td title="${r.name}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r.name}</td>
+        <td>$${r.last}</td><td class="${r.pct > 0 ? "bull" : r.pct < 0 ? "bear" : ""}">${r.pct > 0 ? "+" : ""}${r.pct}%</td>
+        <td>${big(r.vol)}</td><td>${big(r.avg)}</td><td style="font-weight:600">${r.x}倍</td><td>$${big(r.dollar)}</td>
+        <td>${b && b.pct != null ? `<span class="${b.bull ? "bull" : "bear"}">${b.bull ? "▲" : "▼"} ${b.pct > 0 ? "+" : ""}${b.pct}%</span>` : "—"}</td>
+        <td>${catTag(c, r.t)}</td></tr>`; }).join("");
+    return `<div class="breadth" style="display:grid;grid-template-columns:1fr 1fr"><span>放量上涨：<b>${list(up, "#26a69a")}</b></span><span>放量下跌：<b>${list(dn, "#ef5350")}</b></span></div>` +
+      (rs.length ? `<table class="sc etab earnt" style="table-layout:fixed"><colgroup>${W.map(w => `<col style="width:${w}%">`).join("")}</colgroup><thead><tr><th>代码</th><th>名称</th><th>收盘/现价</th><th>涨跌%</th><th>成交量</th><th title="前 20 个交易日平均每天的成交量">平时</th><th>倍数</th><th>成交额</th><th>日线</th><th>类别</th></tr></thead><tbody>${rows}</tbody></table>`
+        : `<p class="note" style="margin:6px 4px">${empty}</p>`);
+  };
+  const wk = ds => "周" + "日一二三四五六"[new Date(ds + "T12:00").getDay()];
+  $("volBody").innerHTML = `<div class="edate">今天<small>${d.intraday ? "开盘扫描" : "收盘扫描"}</small></div>` + section(d.rows, d.closed ? "今天休市。" : "这次扫描没有放量的股票。") +
+    (d.days || []).map(x => `<div class="edate">${x.date.slice(5)} ${wk(x.date)}<small>全天的量</small></div>` + section(x.rows, "没有放量的股票。")).join("");
 }
 
 /* 内部交易（insider.json）：内部人大额买入，按日期从新到旧 */
