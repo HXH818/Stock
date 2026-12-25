@@ -1,5 +1,5 @@
 # 信号共振：同一只股票最近 7 天（约 5 个交易日）在几个页面都出现，写入 cross.json（显示在「今日大盘」的今日要点）
-#   内部人买入（内部交易）= 多 ｜ 放量上涨 / 放量下跌（放量异动）= 多 / 空
+#   内部人买入（内部交易，只算个人；基金、公司等机构不算，和网页默认一样）= 多 ｜ 放量上涨 / 放量下跌（放量异动）= 多 / 空
 #   期权异动：买入 Call、卖出 Put = 多；买入 Put、卖出 Call = 空（按金额多的一边）
 #   背离：底背离 = 多、顶背离 = 空
 #   同一种信号多次只算一种；≥ 2 种才列出；方向一致的排前面
@@ -8,6 +8,7 @@
 # 另外：EMA5 上穿 BBI（日线，最近 1 个交易日），范围和价格背离一样（已保存日线的：指数、板块、赛道、持仓/关注、智能选股）
 import json
 import os
+import re
 import pandas as pd
 
 TZ = "America/New_York"
@@ -89,8 +90,11 @@ def main():
         for k, v in kw.items():
             if v and not m.get(k): m[k] = v
 
-    # 内部人买入
+    # 内部人买入（只算个人：名字像公司 / 基金的不算）
+    inst = re.compile(r"\b(inc|corp|corporation|co|company|lp|l\.p|llc|l\.l\.c|ltd|limited|plc|a/s|ag|sa|nv|n\.v|gmbh|fund|funds|capital|partners|"
+                      r"management|holdings|advisors|advisers|investments?|invest|insurance|bank|group|ventures|aggregator)\b", re.I)
     for b in load("insider.json", {}).get("buys", []):
+        if inst.search(b.get("who") or ""): continue
         v = b.get("value") or 0
         add(b["t"], "内部人买入", "多", b["date"], f"{b.get('pos', '')} {usd(v)}",
             name=b.get("name"), cats=b.get("cats"))
