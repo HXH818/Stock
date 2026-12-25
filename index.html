@@ -195,20 +195,21 @@
   <!-- 左侧菜单 -->
   <div class="side" id="side">
     <div class="sep" style="margin-top:4px"></div>
+    <button data-view="digest">今日汇总</button>
     <button data-view="home">大盘指数</button>
-    <button data-view="sector">板块ETF</button>
-    <button data-view="theme">热点ETF</button>
-    <button data-view="screen">智能选股</button>
-    <button data-view="div">价格背离</button>
-    <button data-view="uoa">期权异动</button>
+    <button data-view="sector">行业ETF</button>
+    <button data-view="theme">主题ETF</button>
     <button data-view="vol">放量异动</button>
+    <div class="sep"></div>
     <button data-view="ins">内部交易</button>
+    <button data-view="uoa">期权异动</button>
+    <button data-view="div">价格背离</button>
+    <button data-view="screen">智能选股</button>
+    <div class="sep"></div>
     <button data-view="earn">财报前瞻</button>
     <button data-view="cal">财经日历</button>
     <div class="sep"></div>
     <button data-view="hold">持仓</button>
-    <button data-view="digest">今日汇总</button>
-    <div class="sep"></div>
     <button data-view="videos">视频</button>
   </div>
 
@@ -234,7 +235,7 @@
     <div class="view" id="v-div">
       <h2 class="hh" style="margin:0 4px 2px"><small id="divUpd" style="margin-left:0;color:#111"></small></h2>
       <div id="divBody"><p class="note">加载中…</p></div>
-      <p class="note" style="line-height:1.9">范围：ES/NQ、板块ETF、热点ETF、你的持仓和关注、智能选股；只看日线，只用已经收盘的日线（每天收盘后更新）<br>
+      <p class="note" style="line-height:1.9">范围：ES/NQ、行业ETF、主题ETF、你的持仓和关注、智能选股；只看日线，只用已经收盘的日线（每天收盘后更新）<br>
         <b>底背离</b> = 跟上一段 MACD 红柱比，这一段价格创了新低，但 DIF 没创新低（跌势减弱）｜ <b>顶背离</b> = 跟上一段绿柱比，这一段价格创了新高，但 DIF 没创新高（涨势减弱）<br>
         <b>待金叉 / 待死叉</b> = 背离条件已经满足，并且有转向迹象，还没金叉 / 死叉：创新低（新高）那天或之后出现阳线（阴线）的写作“阳线·待金叉”（“阴线·待死叉”），日期 = 那根阳线（阴线）；没有阳线（阴线）、只是 MACD 柱开始缩短的写作“待金叉”（“待死叉”），日期 = 创新低（新高）那天；金叉 / 死叉后变成确认，条件不成立会自动消失<br>
         <b>确认</b> = 已经金叉（底背离）/ 死叉（顶背离），日期是金叉 / 死叉那天，保留 5 个交易日 ｜ 今日 = 今天确认的，以及今天创新低（新高）的待金叉 / 待死叉<br>
@@ -364,7 +365,7 @@
     <div class="view" id="v-digest">
       <div id="digest"><p class="note">加载中…</p></div>
       <p class="note" style="line-height:1.9">信号共振：最近 7 天（约 5 个交易日）同一只股票出现 2 种以上信号 ｜ 内部人买入 = 多 ｜ 放量上涨 / 下跌 = 多 / 空（季度到期、指数调整日的放量不算）｜ 期权异动按金额多的一边：买入 Call、卖出 Put = 多，买入 Put、卖出 Call = 空 ｜ 底背离 / 顶背离 = 多 / 空 ｜ 同一种信号多次只算最新一次<br>
-        下面各框是各页面最新的几条，点标题打开对应页面，点代码打开 K 线图 ｜ EMA上穿BBI：最新收完的那根日线 EMA5 从下方穿到 BBI 上方（范围同价格背离：板块ETF、热点ETF、持仓/关注、智能选股），最多显示 8 只，百分比 = 收盘价离 BBI ｜ 后台每 30 分钟更新，收盘扫描后（约 16:30）是当天完整的汇总<br>
+        下面各框是各页面最新的几条，点标题打开对应页面，点代码打开 K 线图 ｜ EMA上穿BBI：最新收完的那根日线 EMA5 从下方穿到 BBI 上方（范围同价格背离：行业ETF、主题ETF、持仓/关注、智能选股），最多显示 8 只，百分比 = 收盘价离 BBI ｜ 后台每 30 分钟更新，收盘扫描后（约 16:30）是当天完整的汇总<br>
         免责声明：仅为个人观点，不构成投资建议</p>
     </div>
     <div class="view" id="v-bbi">
@@ -560,7 +561,7 @@ function aumCell(v){
   const y = v / 1e8, t = y >= 1000 ? (y / 1000).toFixed(1) + "千亿" : y >= 100 ? (y / 100).toFixed(1) + "百亿" : y.toFixed(1) + "亿", small = y < 0.5;   // 一位小数；≥1000 亿千亿，≥100 亿百亿
   return `<span class="aum${small ? " small" : ""}"${small ? ' title="规模小于 5000 万美元，清盘风险较高"' : ""}>${small ? "⚠ " : ""}$${t}</span>`;
 }
-/* 板块ETF + 热点ETF（日线 BBI） */
+/* 行业ETF + 主题ETF（日线 BBI） */
 function secBlock(list){
   if (!list || !list.length) return "";
   const head = `<div class="sechead"><span>代码</span><span>名称</span><span style="text-align:center">日线</span><span style="text-align:center">BBI</span><span>4H</span><span>信号</span><span>收盘价</span><span style="text-align:center">52周位置</span><span>距高/低点</span><span style="text-align:right">资产规模</span></div>`;
@@ -581,7 +582,7 @@ function secBlock(list){
       ${aumCell(s.aum)}</div>`;
   }).join("");
 }
-function loadSector(kind){   // kind = "sectors"（板块ETF）或 "themes"（热点ETF）
+function loadSector(kind){   // kind = "sectors"（行业ETF）或 "themes"（主题ETF）
   const [upd, box] = kind === "themes" ? ["themeUpd", "themeList"] : ["secUpd", "secList"];
   fetch("data.json?t=" + Date.now()).then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => {
     if (!d[kind] || !d[kind].length) throw 0;
@@ -1715,7 +1716,7 @@ renderWatch();
 syncHoldings();   // 持仓或关注有变化时同步给后台（没变化就跳过）
 // 确保持仓、期权标的、关注列表都在 tracked.txt 里（后台才会算它们的日线和 4H）；都在的话什么也不做
 if (LS.get("gh_token", "")) ghTrack([...new Set([...holds, ...shorts, ...opts].map(h => h.t).concat(watch))], true).catch(() => {});
-let startView = "home"; try { startView = sessionStorage.getItem("view") || "home"; } catch(e){}
+let startView = "digest"; try { startView = sessionStorage.getItem("view") || "digest"; } catch(e){}
 showView(startView);
 </script>
 </body>

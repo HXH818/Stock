@@ -1,5 +1,5 @@
 # 价格背离（MACD）扫描：把已保存的日线（charts/*.json）逐个检查，写入 div.json
-#   范围：ES/NQ、板块ETF、热点ETF、持仓/关注（tracked.txt）、智能选股；只看日线
+#   范围：ES/NQ、行业ETF、主题ETF、持仓/关注（tracked.txt）、智能选股；只看日线
 #   只用已经收盘的日线：工作日 16:10 以前，当天那根还没收完，先去掉（盘中不会出现又消失）
 #
 #   背离（按 MACD 柱的红绿段，跟上一段比；和网页 K 线图上的标记一样）：
@@ -106,8 +106,8 @@ def main():
     except Exception:
         d = {}
     cat = {"ES": "指数", "NQ": "指数"}
-    for x in d.get("sectors", []): cat[x["ticker"]] = "板块ETF"
-    for x in d.get("themes", []): cat[x["ticker"]] = "热点ETF"
+    for x in d.get("sectors", []): cat[x["ticker"]] = "行业ETF"
+    for x in d.get("themes", []): cat[x["ticker"]] = "主题ETF"
     try:
         with open("tracked.txt", encoding="utf-8") as f:
             for t in (l.strip().upper() for l in f if l.strip() and not l.startswith("#")): cat.setdefault(t, "持仓/关注")
