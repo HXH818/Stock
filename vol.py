@@ -1,6 +1,6 @@
 # 成交量异常：今天的股票成交量是平时（前 20 个交易日平均）的几倍
 #   范围 = 和内部交易一样：优质 + 龙头 + 成长 + 标普500 + 中大盘（市值 ≥ 20 亿的美国公司）+ 持仓/关注
-#   数据：雅虎日线（最近两个月），分批下载；今天那根日线的成交量就是开盘到现在的累计
+#   数据：雅虎日线（最近一年，52 周位置要用），分批下载；今天那根日线的成交量就是开盘到现在的累计
 #   每个工作日只扫两次：开盘 9:50 后第一次运行（看早盘特别异常的），收盘 16:20 后第一次运行（全天的量）
 import json
 import os
@@ -77,7 +77,8 @@ def check(t, k, j, names, cats, opening=False):
     ok = (x >= OPEN_X and abs(pct) >= OPEN_PCT) if opening else (x >= X_MIN and v * c >= MIN_DOLLAR)
     if ok and avg * c >= MIN_AVG_DOLLAR:
         return {"t": t, "name": names.get(t, t), "cats": cats[t], "last": round(c, 2), "prev": round(pc, 4), "pct": round((c / pc - 1) * 100, 2),
-                "vol": int(v), "avg": round(avg), "x": round(x, 1), "dollar": round(v * c), "bbi": bbi_of(k["Close"])}
+                "vol": int(v), "avg": round(avg), "x": round(x, 1), "dollar": round(v * c), "bbi": bbi_of(k["Close"]),
+                "hi52": round(float(k["High"].tail(252).max()), 2), "lo52": round(float(k["Low"].tail(252).min()), 2)}
 
 LOG = "vol_open_log.jsonl"    # 开盘扫描日志（一个月后对账用）：每行一条 JSON，只追加不重写
 
@@ -110,13 +111,13 @@ def main():
     for i in range(0, len(tk), 200):
         part = tk[i:i + 200]
         try:
-            df = yf.download(part, period="2mo", interval="1d", group_by="ticker", progress=False, threads=True, auto_adjust=False)
+            df = yf.download(part, period="1y", interval="1d", group_by="ticker", progress=False, threads=True, auto_adjust=False)
         except Exception as e:
             print("成交量：雅虎下载失败", type(e).__name__); continue
         lv0 = set(df.columns.get_level_values(0)) if isinstance(df.columns, pd.MultiIndex) else set()
         for t in part:
             try:
-                k = (df[t] if t in lv0 else df)[["Close", "Volume"]].dropna()
+                k = (df[t] if t in lv0 else df)[["Close", "Volume", "High", "Low"]].dropna()
             except Exception:
                 continue
             if len(k) < 12: continue
