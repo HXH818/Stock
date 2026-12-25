@@ -5,9 +5,10 @@
 #     持仓/关注：tracked.txt 里的代码，只保留标普 500 成分股
 #     例外：台积电 TSM、阿斯麦 ASML 也算龙头
 #     成长：不在标普 500 里、但市值 > 100 亿的美国公司，且营收在增长（季度同比 > 5%，财年同比 > 0%）
-#           名单来自 Nasdaq 官网筛选器；只用于财报前瞻，智能选股不受影响
+#           名单来自 SEC 申报的股数 × 雅虎收盘价（见 us_caps）；只用于财报前瞻，智能选股不受影响
 #   数据：雅虎财经的财报日期、盘前/盘后、EPS 和营收预期
 import json
+import os
 import requests
 import pandas as pd
 import yfinance as yf
@@ -43,19 +44,71 @@ def num(v):
 
 _caps = {}
 
+def build_caps():
+    """美国公司市值 = 股数 × 收盘价
+       股数：SEC XBRL 汇总（10-Q/10-K 封面上的流通股数，一次请求拿到全部公司）；只有向 SEC 交 10-Q/10-K 的公司才有，
+             交 20-F 的外国公司自然不在里面（和原来"总部在美国"的意思接近）
+       代码：SEC 公司名单，只要 Nasdaq / NYSE 上市的，每家公司取第一个代码
+       价格：雅虎最近的收盘价"""
+    email = os.environ.get("SEC_EMAIL", "").strip()
+    if not email: raise RuntimeError("没有 SEC_EMAIL")
+    h = {"User-Agent": f"HXH818-Stock {email}", "Accept-Encoding": "gzip, deflate"}
+    j = requests.get("https://www.sec.gov/files/company_tickers_exchange.json", headers=h, timeout=30).json()
+    tick = {}
+    for r in (dict(zip(j["fields"], x)) for x in j["data"]):
+        t = str(r.get("ticker") or "").upper()
+        if r.get("exchange") in ("Nasdaq", "NYSE") and r["cik"] not in tick and t.isalpha(): tick[r["cik"]] = t
+    shares, now = {}, pd.Timestamp.now(tz=TZ)
+    for k in range(4):                                       # 最近 4 个季度，每家公司取日期最新的股数
+        q = (now.tz_localize(None) - pd.DateOffset(months=3 * k)).to_period("Q")
+        try:
+            r = requests.get(f"https://data.sec.gov/api/xbrl/frames/dei/EntityCommonStockSharesOutstanding/shares/CY{q.year}Q{q.quarter}I.json",
+                             headers=h, timeout=60)
+            if r.status_code != 200: continue
+            for x in r.json().get("data", []):
+                c = x.get("cik")
+                if c in tick and x.get("val") and (c not in shares or x["end"] > shares[c][1]): shares[c] = (float(x["val"]), x["end"])
+        except Exception as e:
+            print("市值名单：SEC 股数", q, type(e).__name__)
+    if len(shares) < 2000: raise RuntimeError(f"SEC 股数只有 {len(shares)} 家")
+    tk = sorted({tick[c] for c in shares})
+    px = {}
+    for i in range(0, len(tk), 250):
+        part = tk[i:i + 250]
+        try:
+            df = yf.download(part, period="5d", interval="1d", group_by="ticker", progress=False, threads=True, auto_adjust=False)
+        except Exception as e:
+            print("市值名单：雅虎价格", type(e).__name__); continue
+        lv0 = set(df.columns.get_level_values(0)) if isinstance(df.columns, pd.MultiIndex) else set()
+        for t in part:
+            try:
+                c = (df[t] if t in lv0 else df)["Close"].dropna()
+                if len(c): px[t] = float(c.iloc[-1])
+            except Exception:
+                continue
+    return {tick[c]: round(v * px[tick[c]]) for c, (v, _) in shares.items() if tick[c] in px}
+
 def us_caps():
-    """Nasdaq 筛选器：总部在美国的公司 → 市值（美元），每次运行只下载一次；失败时用上次保存的（us_caps.json）"""
+    """美国公司 → 市值（美元），每天更新一次（us_caps.json）；更新失败时用上次保存的，并记在 status.json（会提醒）"""
     if _caps: return _caps
-    try:
-        r = requests.get("https://api.nasdaq.com/api/screener/stocks?tableonly=true&limit=10000&download=true",
-                         headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"}, timeout=30)
-        out = {x["symbol"].strip().upper(): num(x.get("marketCap")) for x in r.json()["data"]["rows"]
-               if x.get("country") == "United States" and num(x.get("marketCap")) and x["symbol"].strip().isalpha()}
-        if len(out) > 2000:                                  # 正常应有 4000 多家，太少说明数据不对
-            with open("us_caps.json", "w") as f: json.dump(out, f)
-    except Exception as e:
-        print("Nasdaq 名单失败，用上次的:", type(e).__name__)
-    _caps.update(load("us_caps.json", {}) or {t: MIN_CAP * 2 for t in load("us_big.json", [])})
+    import status
+    c = load("us_caps.json", {})
+    caps = c.get("caps", {}) if "caps" in c else c           # 兼容旧格式（直接是 代码 → 市值）
+    today = pd.Timestamp.now(tz=TZ).strftime("%Y-%m-%d")
+    if c.get("date") != today:
+        try:
+            new = build_caps()
+            if len(new) < 2000: raise RuntimeError(f"只有 {len(new)} 家")
+            for t, v in caps.items():                        # 这次没算出来的（如多种股份的公司）保留上次的
+                new.setdefault(t, v)
+            caps = new
+            with open("us_caps.json", "w") as f: json.dump({"date": today, "caps": caps}, f)
+            status.mark("市值名单", True)
+            print(f"市值名单更新：{len(caps)} 家")
+        except Exception as e:
+            print("市值名单更新失败，用上次的:", type(e).__name__, e)
+            status.mark("市值名单", False, e)
+    _caps.update(caps or {t: MIN_CAP * 2 for t in load("us_big.json", [])})
     return _caps
 
 def us_list(sp, lo, hi=float("inf")):

@@ -1,6 +1,7 @@
 # Telegram 提醒：在 bbi.py / screen.py 之后运行
 #   盘中（美东 9:30–16:30，工作日）：持仓触发 止损 / 止盈 / 信号平仓 → 立即推送；同一只、同一提醒当天只发一次
 #   收盘后（美东 17:00 以后，工作日）：每天一条总结（大盘、今日信号、持仓）
+#   后台出错：某个模块连续失败 3 次 → 提醒一次；恢复正常后再发一条"已恢复"（读 status.json）
 # 需要的 Secrets：TELEGRAM_TOKEN、TELEGRAM_CHAT_ID；持仓来自 HOLDINGS（网页自动加密上传）
 # 注意：仓库是公开的，Actions 日志也公开，所以这里绝不打印持仓内容
 import glob, hashlib, json, math, os
@@ -256,7 +257,28 @@ def summary(pos):
     lines += ["", f'<a href="{SITE}">打开网站</a>']
     return "\n".join(lines)
 
+FAILS = 3                                                    # 连续失败几次才提醒
+
+def health():
+    s = load("status.json", {})
+    bad, back = [], []
+    for name, m in (s.get("mods") or {}).items():
+        if m.get("fails", 0) >= FAILS and not m.get("alerted"):
+            bad.append(f"• {name}：连续失败 {m['fails']} 次（{m.get('err') or '未知错误'}），上次成功 {m.get('ok') or '无'}")
+            m["alerted"] = True
+        elif m.get("fails", 0) == 0 and m.get("alerted"):
+            back.append(f"• {name}")
+            m["alerted"] = False
+    if not bad and not back: return
+    msg = ""
+    if bad: msg += "<b>⚠️ 后台出错</b>\n" + "\n".join(bad) + "\n网页上这部分会一直显示旧数据。详情看 GitHub Actions 日志\n"
+    if back: msg += ("\n" if bad else "") + "<b>✅ 已恢复正常</b>\n" + "\n".join(back) + "\n"
+    if send(msg + f'<a href="{SITE}">打开网站</a>'):
+        with open("status.json", "w", encoding="utf-8") as f: json.dump(s, f, ensure_ascii=False, indent=1)
+
 def main():
+    try: health()
+    except Exception as e: print("出错提醒失败:", type(e).__name__)
     now = pd.Timestamp.now(tz=TZ)
     today, hm, wd = now.strftime("%Y-%m-%d"), now.hour * 60 + now.minute, now.weekday()
     st = load(STATE, {})
