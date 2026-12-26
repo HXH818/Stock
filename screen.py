@@ -1,7 +1,8 @@
 # 优质公司 + BBI 选股，写入 screen.json。每个交易日运行两次：
 #   美东 12:30 以后一次 = 盘中预览（今天的日线还没收盘，结果是临时的）
 #   美东 17:00 以后一次 = 收盘数据（正式）
-#   基本面（每 7 天刷新一次，到期后在凌晨 3–6 点刷新，缓存在 fundamentals.json）：
+#   基本面（缓存在 fundamentals.json，都在凌晨 3–6 点刷新）：每家公司财报日后第 1 天、第 3 天各刷新一次（雅虎有时慢一两天）；
+#     交了 10-Q / 10-K 后再刷新一次（reports.json，内部交易读 SEC 目录时顺便记下）；另外每 15 天全部刷新一次兜底
 #     营收增长：最近一季同比 > 5%，且最近一个财年同比 > 0%，营业利润率 > 15%，自由现金流/营收 > 10%，净负债/EBITDA < 2；排除金融板块
 #   技术面：日线 BBI = (MA3 + MA6 + MA12 + MA24) / 4，收盘价 > BBI 为站上
 import io, json, os, time
@@ -12,7 +13,7 @@ import yfinance as yf
 TZ = "America/New_York"
 RULES = {"rev_growth": 0.05, "rev_year": 0.0, "op_margin": 0.15, "fcf_margin": 0.10, "nd_ebitda": 2.0}
 EXCLUDE_SECTORS = {"Financials"}
-FUND_DAYS = 7
+FUND_DAYS = 15        # 每 15 天全部刷新一次（兜底）
 FUND_VER = 2          # 基本面口径版本：改了口径就提高版本号，下次运行会自动重新下载
 
 def load(path):
@@ -62,6 +63,8 @@ def fundamentals(t):
          "fcf_margin": fcf / rev if fcf is not None and rev else None,
          "nd_ebitda": (debt - cash) / ebitda if ebitda and ebitda > 0 else None,
          "net_cash": debt - cash < 0}
+    ts = i.get("earningsTimestamp") or i.get("earningsTimestampStart")    # 下一次（或刚过的）财报日
+    if ts: f["earn"] = pd.Timestamp(int(ts), unit="s", tz="UTC").tz_convert(TZ).strftime("%Y-%m-%d")
     return f
 
 def passes(f):
@@ -124,24 +127,41 @@ def main():
     final = hm >= 17 * 60 or hm < 9 * 60 + 30 or now.weekday() >= 5   # 收盘后 / 开盘前 / 周末 = 收盘数据
     ran = prev.get("run_date") == today
 
-    # 基本面：缓存 7 天；到期后放在凌晨 3–6 点刷新（最重的任务，错开交易时段）
-    #   没有数据、口径版本变了、或手动要求刷新时立即刷新
+    # 基本面：凌晨 3–6 点刷新（最重的任务，错开交易时段）
+    #   全部刷新：没有数据、口径版本变了、手动要求、或距上次全部刷新 ≥ 15 天
+    #   单家刷新：财报日后第 1 天 / 第 3 天还没刷新过的，或交了新的 10-Q / 10-K 之后还没刷新过的
     fund = load("fundamentals.json") or {}
-    age = (now - pd.Timestamp(fund["date"]).tz_localize(TZ)).days if fund.get("date") else 999
+    full_date = fund.get("full") or fund.get("date")
+    age = (now - pd.Timestamp(full_date).tz_localize(TZ)).days if full_date else 999
     urgent = not fund.get("data") or fund.get("ver") != FUND_VER or force and os.environ.get("REFRESH_FUND") == "true"
-    if urgent or (age >= FUND_DAYS and 3 * 60 <= hm < 6 * 60):
-        data = {}
-        for m in sp500():
-            if m["sector"] in EXCLUDE_SECTORS:
-                continue
+    night = 3 * 60 <= hm < 6 * 60
+    members_f = [m["ticker"] for m in sp500() if m["sector"] not in EXCLUDE_SECTORS]
+    if urgent or (age >= FUND_DAYS and night):
+        todo, full = members_f, True
+    elif night:
+        reports, data = load("reports.json") or {}, fund.get("data", {})
+        def due(t):
+            f = data.get(t) or {}
+            got = f.get("fetched") or full_date or ""
+            e = f.get("earn")
+            for k in (1, 3):                                 # 财报日后第 1、3 天
+                if e and today >= (pd.Timestamp(e) + pd.Timedelta(days=k)).strftime("%Y-%m-%d") > got: return True
+            return (reports.get(t) or "") > got              # 交了新的季报 / 年报
+        todo, full = [t for t in members_f if due(t)], False
+    else:
+        todo, full = [], False
+    if todo:
+        data = {} if full else dict(fund.get("data", {}))
+        for t in todo:
             try:
-                data[m["ticker"]] = fundamentals(m["ticker"])
+                data[t] = {**fundamentals(t), "fetched": today}
             except Exception as e:
-                print("基本面失败:", m["ticker"], e)
+                print("基本面失败:", t, e)
             time.sleep(0.3)
-        fund = {"date": today, "ver": FUND_VER, "data": data}
+        if full: data = {t: data[t] for t in members_f if t in data}
+        fund = {"date": today, "full": today if full else full_date, "ver": FUND_VER, "data": data}
         save("fundamentals.json", fund)
-        print("基本面已刷新:", len(data), "家")
+        print("基本面已刷新:", len(todo), "家", "（全部）" if full else "（财报后 / 新季报）")
 
     if not force:
         if now.weekday() >= 5 or hm < 12 * 60 + 30:   # 周末、中午 12:30 以前不跑
