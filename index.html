@@ -1616,7 +1616,16 @@ function importHold(inp){
 
 /* 左侧菜单 */
 const loaded = {};
+/* 访问统计（GoatCounter，hxh818.goatcounter.com）：网站是单页，切换页面不会重新加载，所以每打开一个页面手动记一次，
+   路径记成 /页面代码（如 /digest、/ins），标题是左栏的名字；统计脚本还没加载好就稍等再记 */
+function gcCount(v, tries = 0){
+  if (window.goatcounter && window.goatcounter.count) {
+    const b = document.querySelector(`#side button[data-view="${v}"]`);
+    window.goatcounter.count({path: "/" + v, title: b ? b.textContent.trim() : v});
+  } else if (tries < 20) setTimeout(() => gcCount(v, tries + 1), 500);
+}
 function showView(v){
+  gcCount(v);
   document.querySelectorAll(".view").forEach(el => el.classList.toggle("on", el.id === "v-" + v));
   document.querySelectorAll("#side button").forEach(b => b.classList.toggle("on", b.dataset.view === v));
   if (v === "stock") drawChart();
@@ -1795,5 +1804,8 @@ if (LS.get("gh_token", "")) ghTrack([...new Set([...holds, ...shorts, ...opts].m
 let startView = "digest"; try { startView = sessionStorage.getItem("view") || "digest"; } catch(e){}
 showView(startView);
 </script>
+<!-- 访问统计：只记页面访问次数、大致国家和设备，不记个人信息；no_onload = 不自动记，由 showView 每打开一个页面记一次 -->
+<script data-goatcounter="https://hxh818.goatcounter.com/count" data-goatcounter-settings='{"no_onload": true}'
+        async src="//gc.zgo.at/count.js"></script>
 </body>
 </html>
