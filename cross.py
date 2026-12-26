@@ -1,4 +1,4 @@
-# 信号共振：同一只股票最近 7 天（约 5 个交易日）在几个页面都出现，写入 cross.json（显示在「今日大盘」的今日要点）
+# 信号共振：同一只股票最近 5 个交易日在几个页面都出现，写入 cross.json（显示在「今日大盘」的今日要点）
 #   内部人买入（内部交易，只算高管、董事；只是持股 ≥10% 的大股东不算，和网页默认一样）= 多 ｜ 放量上涨 / 放量下跌（放量异动）= 多 / 空
 #   期权异动：买入 Call、卖出 Put = 多；买入 Put、卖出 Call = 空（按金额多的一边）
 #   背离：底背离 = 多、顶背离 = 空
@@ -11,7 +11,7 @@ import os
 import pandas as pd
 
 TZ = "America/New_York"
-WIN = 7                                       # 最近几天（日历日）
+WIN = 5                                       # 最近几个交易日
 VER = 1
 
 def load(path, default):
@@ -65,6 +65,16 @@ def ema_up(now):
     out.sort(key=lambda r: (r["date"], r["pct"]), reverse=True)
     return out
 
+def trade_days():
+    """最近的交易日列表 = 板块 ETF 日线的日期（含今天，盘中也算）"""
+    import div
+    for x in load("data.json", {}).get("sectors", [])[:3]:
+        j = load(f"charts/{x['ticker']}.json", None)
+        if j:
+            fr = j["frames"]["日线"] if "frames" in j else j
+            if fr.get("d"): return [div.day(t) for t in fr["d"]]
+    return []
+
 def last_day():
     """最近一个交易日 = 板块 ETF 日线的最后一根（休市日后台照样运行，期权异动拿到的还是上一个交易日的数据）"""
     import div
@@ -78,7 +88,8 @@ def last_day():
 def main():
     now = pd.Timestamp.now(tz=TZ)
     today = now.strftime("%Y-%m-%d")
-    start = (now - pd.Timedelta(days=WIN - 1)).strftime("%Y-%m-%d")
+    td = trade_days()
+    start = td[-WIN] if len(td) >= WIN else (now - pd.Timedelta(days=7)).strftime("%Y-%m-%d")
     sig, info = {}, {}                        # 代码 → {信号种类: {d 方向, date, txt}}；代码 → 名称、类别、BBI
 
     def add(t, kind, d, date, txt, **kw):
