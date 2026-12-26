@@ -154,8 +154,15 @@ def main():
     prev = load("insider.json", {})
     pc = load("insider_cache.json", {})
     pending = bool(pc.get("backfills") or pc.get("backfill"))   # 新加的公司还没补完：每次运行都接着补
-    live = now.weekday() < 5 and 6 * 60 <= now.hour * 60 + now.minute <= 22 * 60 + 30   # SEC 收申报的时间：每次都看最新申报
-    if prev and prev.get("ver") == VER and not pending and not live and (prev.get("run_date") == today or now.hour < 3):
+    # 什么时候查：工作日 6:00（按 SEC 前一天的完整目录补全）、12:30（中午）、17:30（收盘后）、22:30（SEC 22:00 停止受理后收齐当晚的）；
+    #   周末只在 6:00 补一次目录；每个时段第一次运行时查，同一时段不重复（新加的公司还没补完时每次都接着补）
+    hm = now.hour * 60 + now.minute
+    slots = [(6, 0), (12, 30), (17, 30), (22, 30)] if now.weekday() < 5 else [(6, 0)]
+    cur = None
+    for h, m in slots:
+        if hm >= h * 60 + m: cur = f"{today} {h:02d}:{m:02d}"
+    live = now.weekday() < 5 and cur is not None              # 工作日：顺便看 SEC 最新申报列表（当天刚交的）
+    if prev and prev.get("ver") == VER and not pending and (cur is None or prev.get("slot") == cur):
         print("内部交易：这次不需要更新"); return
     email = os.environ.get("SEC_EMAIL", "").strip()
     if not email:
@@ -221,6 +228,7 @@ def main():
     todo = [d for d in window if d.strftime("%Y-%m-%d") not in done or any(d.strftime("%Y-%m-%d") not in g["days"] for g in groups)]
     todo.sort(key=lambda d: d.strftime("%Y-%m-%d") in done)  # 先读新日期（所有公司），再补读老日期（新公司）
     t0, n_files, n_days, missing, qidx = time.time(), 0, 0, [], {}
+    reports = load("reports.json", {})                       # 顺便记下谁交了季报 / 年报（10-Q / 10-K）：代码 → 最近一次的申报日，给智能选股更新基本面用
     for d in todo:
         if time.time() - t0 > TIME_LIMIT:
             print("内部交易：这次下载时间到了，剩下的下次接着补"); break
@@ -250,6 +258,10 @@ def main():
             print("SEC 还没发布这天的目录:", ds); missing.append(key)
             continue                                         # 最近几天的目录可能还没发布：下次再读
         for line in (idx or "").splitlines():
+            if line.startswith(("10-Q ", "10-K ")):
+                q = line.split()
+                if len(q) >= 4 and q[-3] in cik: reports[cik[q[-3]]] = max(reports.get(cik[q[-3]], ""), key)
+                continue
             if not line.startswith("4 "): continue              # 只要 Form 4（不含修正版 4/A）
             p = line.split()
             if len(p) < 4 or p[-3] not in want: continue
@@ -295,6 +307,8 @@ def main():
     cut = (now - pd.Timedelta(days=DAYS)).strftime("%Y-%m-%d")
     rows = [r for r in rows if r["date"] >= cut]
     keep = (now - pd.Timedelta(days=DAYS + 10)).strftime("%Y-%m-%d")
+    old_r = (now - pd.Timedelta(days=200)).strftime("%Y-%m-%d")
+    with open("reports.json", "w", encoding="utf-8") as f: json.dump({t: d for t, d in sorted(reports.items()) if d >= old_r}, f)
     with open("insider_cache.json", "w", encoding="utf-8") as f:
         json.dump({"ver": CACHE_VER, "live_seen": seen, "ciks": sorted(old), "days": sorted(x for x in done if x >= keep),
                    "backfills": [{"ciks": sorted(g["ciks"]), "days": sorted(x for x in g["days"] if x >= keep)} for g in groups] or None,
@@ -381,7 +395,7 @@ def main():
                   "hi52": (y52.get(r["t"]) or (None, None))[0], "lo52": (y52.get(r["t"]) or (None, None))[1],
                   "cluster": len(people.get(r["t"], ())) if len(people.get(r["t"], ())) >= 2 else 0})   # 90 天内几位内部人买入（≥ 2 才标）
     big.sort(key=lambda r: (r["date"], r["value"]), reverse=True)
-    out = {"ver": VER, "run_date": today, "pending": len(bf_ciks), "missing": sorted(set(missing)), "updated": now.strftime("%Y-%m-%d %H:%M") + " 美东", "n": len(cats), "days": DAYS, "buys": big}
+    out = {"ver": VER, "run_date": today, "slot": cur, "pending": len(bf_ciks), "missing": sorted(set(missing)), "updated": now.strftime("%Y-%m-%d %H:%M") + " 美东", "n": len(cats), "days": DAYS, "buys": big}
     with open("insider.json", "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False)
     print(f"内部交易完成：检查 {len(cats)} 家（还在补读 {len(bf_ciks)} 家），读 {n_days} 天目录、{n_files} 份申报，列出买入 {len(big)} 笔")
