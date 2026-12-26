@@ -222,7 +222,7 @@
       <div class="vixbox" id="vix"></div>
       <div class="duo" id="bbiCards"></div>
       <div class="duo" id="optCards" style="margin-top:12px"></div>
-            <p class="note" style="line-height:1.9">多空规则：价格 &gt; BBI 偏多 ｜ 价格 &lt; BBI 偏空<br>
+            <p class="note" style="line-height:1.9">多空规则：现价 &gt; BBI 偏多 ｜ 现价 &lt; BBI 偏空<br>
         指标参数：BBI = (MA3 + MA6 + MA12 + MA24)/4（条带±5%，超出顶格）<br>
         期权仓位：SPY / QQQ 期权，35 天内到期 ｜ 支撑 / 阻力 = 现价 ±5% 以内 看跌 / 看涨未平仓量最大的行权价 ｜ 最大痛点 = 最近到期日期权买方总收益最小的价格<br>
         结论规则：成交看跌/看涨比 &lt;0.9 偏乐观、0.9–1.3 中性、&gt;1.3 偏谨慎 ｜ 持仓比 &lt;1.0 偏多、1.0–1.6 正常对冲、&gt;1.6 偏防守<br>
@@ -240,7 +240,7 @@
         <b>底背离</b> = 跟上一段 MACD 红柱比，这一段价格创了新低，但 DIF 没创新低（跌势减弱）｜ <b>顶背离</b> = 跟上一段绿柱比，这一段价格创了新高，但 DIF 没创新高（涨势减弱）<br>
         <b>待金叉 / 待死叉</b> = 背离条件已经满足，并且有转向迹象，还没金叉 / 死叉：创新低（新高）那天或之后出现阳线（阴线）的写作“阳线·待金叉”（“阴线·待死叉”），日期 = 那根阳线（阴线）；没有阳线（阴线）、只是 MACD 柱开始缩短的写作“待金叉”（“待死叉”），日期 = 创新低（新高）那天；金叉 / 死叉后变成确认，条件不成立会自动消失<br>
         <b>确认</b> = 已经金叉（底背离）/ 死叉（顶背离），日期是金叉 / 死叉那天，保留 5 个交易日 ｜ 今日 = 今天确认的，以及今天创新低（新高）的待金叉 / 待死叉<br>
-        日线 = 收盘价在 BBI 上方▲ / 下方▼ 多少 ｜ 距52周低点（高点）= 现价比过去一年最低（最高）价高（低）多少 ｜ MACD = 现在金叉还是死叉、已经几天 ｜ 点代码打开 K 线图（图上只标确认的背离）<br>
+        日线 = 现价在 BBI 上方▲ / 下方▼ 多少 ｜ 距52周低点（高点）= 现价比过去一年最低（最高）价高（低）多少 ｜ MACD = 现在金叉还是死叉、已经几天 ｜ 点代码打开 K 线图（图上只标确认的背离）<br>
         类别里 <span style="color:#f7a600">持仓</span> / <span style="color:#2962ff">关注</span> = 你的持仓或关注 ｜ ⚠ = 背离方向和你的仓位相反（如做多遇到顶背离）｜ 背离只是动能减弱的提示，不是买卖信号 ｜ 免责声明：仅为个人观点，不构成投资建议</p>
     </div>
     <div class="view" id="v-ins">
@@ -271,14 +271,14 @@
       <p class="note" style="line-height:1.9">范围：和内部交易一样（优质 + 龙头 + 成长 + 标普500 + 中大盘（市值 ≥ 20 亿美元的其他美国公司）+ 你的全部持仓/关注）｜ 每个工作日扫两次：开盘 9:50 后一次、收盘 16:20 后一次（中间不更新）<br>
         倍数 = 今天的成交量 ÷ 平时（前 20 个交易日平均每天的成交量）｜ 收盘扫描列出：倍数 ≥ 2.5，今天成交额 ≥ 2000 万美元，平时每天成交额 ≥ 500 万美元（太冷门的不看）<br>
         开盘扫描（约 10:00，只有开盘半小时的量）另一套门槛：倍数 ≥ 0.75（半小时就有平时全天 3/4 的量），并且现价相对昨收涨跌 ≥ 2.5%（含隔夜跳空），平时每天成交额 ≥ 500 万美元；回测每天约 7–8 只、约 85% 当天走出大行情，是"今天盯哪几只"的提醒，不是进场信号（10:00 以后再追，顺势平均只有约 +0.2%~0.3%）｜ 收盘扫描是全天的量，名单最全 ｜ 下面另外列出之前 5 个交易日（都是全天的量）<br>
-        日期旁的橙色标记：季度期权到期 · 指数调整（3/6/9/12 月第三个周五）、月度期权到期（其他月份第三个周五）、罗素指数调整（6 月最后一个周五、12 月第二个周五）——这些天很多股票一起放量，和个股消息无关，名单要打折扣 ｜ 放量上涨 / 放量下跌 = 今天涨或跌、并且放量 ｜ 日线 = 收盘价在 BBI 上方▲ / 下方▼ ｜ 点代码打开 K 线图<br>
+        日期旁的橙色标记：季度期权到期 · 指数调整（3/6/9/12 月第三个周五）、月度期权到期（其他月份第三个周五）、罗素指数调整（6 月最后一个周五、12 月第二个周五）——这些天很多股票一起放量，和个股消息无关，名单要打折扣 ｜ 放量上涨 / 放量下跌 = 今天涨或跌、并且放量 ｜ 日线 = 现价在 BBI 上方▲ / 下方▼ ｜ 点代码打开 K 线图<br>
         类别里 <span style="color:#f7a600">持仓</span> / <span style="color:#2962ff">关注</span> = 你的持仓或关注 ｜ 放量常见原因：财报、新闻、指数调整、期权到期，要自己查原因 ｜ 免责声明：仅为个人观点，不构成投资建议</p>
     </div>
     <div class="view" id="v-theme">
       <h2 class="hh"><small id="themeUpd" style="margin-left:0;color:#111"></small></h2>
       <div id="themeList"><p class="note">加载中…</p></div>
       <p class="note" style="line-height:1.9">买卖信号：平均K线变绿 + 股价站上BBI 首次同日成立 = 买入 ｜ 平均K线变红 + 股价跌破BBI 首次同日成立 = 卖出（显示最近 3 天）<br>
-        BBI 列 = (收盘价 − BBI) ÷ BBI × 100%，正数 = 价格在 BBI 上方，负数 = 在下方 ｜ 条带左绿偏多、右红偏空（±5%，超出顶格）<br>
+        BBI 列 = (现价 − BBI) ÷ BBI × 100%，正数 = 现价在 BBI 上方，负数 = 在下方 ｜ 条带左绿偏多、右红偏空（±5%，超出顶格）<br>
         排序规则：按 BBI 列由强到弱 ｜ ★新 = 今日由空翻多<br>
         52周位置：左高右低，圆点越靠左越近一年高点 ｜ 悬停看高低价；🔺新高 / 🔻新低 = 今日破位；* 上市不足一年，按上市以来计算<br>
         4H：含早盘和盘后，4:00 起每 4 小时一根（4–8、8–12、12–16、16–20 点）｜ ▲ 站上 4H BBI、▼ 跌破，下面是已持续根数，★翻多 / ★翻空 = 第 1 根刚翻转；点代码看图表可切换日线 / 4H<br>
@@ -289,7 +289,7 @@
       <h2 class="hh"><small id="secUpd" style="margin-left:0;color:#111"></small></h2>
       <div id="secList"><p class="note">加载中…</p></div>
       <p class="note" style="line-height:1.9">买卖信号：平均K线变绿 + 股价站上BBI 首次同日成立 = 买入 ｜ 平均K线变红 + 股价跌破BBI 首次同日成立 = 卖出（显示最近 3 天）<br>
-        BBI 列 = (收盘价 − BBI) ÷ BBI × 100%，正数 = 价格在 BBI 上方，负数 = 在下方 ｜ 条带左绿偏多、右红偏空（±5%，超出顶格）<br>
+        BBI 列 = (现价 − BBI) ÷ BBI × 100%，正数 = 现价在 BBI 上方，负数 = 在下方 ｜ 条带左绿偏多、右红偏空（±5%，超出顶格）<br>
         排序规则：按 BBI 列由强到弱 ｜ ★新 = 今日由空翻多<br>
         52周位置：左高右低，圆点越靠左越近一年高点 ｜ 悬停看高低价；🔺新高 / 🔻新低 = 今日破位；* 上市不足一年，按上市以来计算<br>
         4H：含早盘和盘后，4:00 起每 4 小时一根（4–8、8–12、12–16、16–20 点）｜ ▲ 站上 4H BBI、▼ 跌破，下面是已持续根数，★翻多 / ★翻空 = 第 1 根刚翻转；点代码看图表可切换日线 / 4H<br>
@@ -366,7 +366,7 @@
     <div class="view" id="v-digest">
       <div id="digest"><p class="note">加载中…</p></div>
       <p class="note" style="line-height:1.9">信号共振：最近 7 天（约 5 个交易日）同一只股票出现 2 种以上信号 ｜ 内部人买入 = 多 ｜ 放量上涨 / 下跌 = 多 / 空（季度到期、指数调整日的放量不算）｜ 期权异动按金额多的一边：买入 Call、卖出 Put = 多，买入 Put、卖出 Call = 空 ｜ 底背离 / 顶背离 = 多 / 空 ｜ 同一种信号多次只算最新一次<br>
-        下面各框是各页面最新的几条，点标题打开对应页面，点代码打开 K 线图 ｜ EMA上穿BBI：最新收完的那根日线 EMA5 从下方穿到 BBI 上方（范围同价格背离：行业ETF、主题ETF、持仓/关注、智能选股），最多显示 8 只，百分比 = 收盘价离 BBI ｜ 后台每 30 分钟更新，收盘扫描后（约 16:30）是当天完整的汇总<br>
+        下面各框是各页面最新的几条，点标题打开对应页面，点代码打开 K 线图 ｜ EMA上穿BBI：最新收完的那根日线 EMA5 从下方穿到 BBI 上方（范围同价格背离：行业ETF、主题ETF、持仓/关注、智能选股），最多显示 8 只，百分比 = 现价离 BBI ｜ 后台每 30 分钟更新，收盘扫描后（约 16:30）是当天完整的汇总<br>
         免责声明：仅为个人观点，不构成投资建议</p>
     </div>
     <div class="view" id="v-bbi">
@@ -385,7 +385,7 @@
       <h2 class="hh" style="margin:0 4px 2px"><small id="earnUpd" style="margin-left:0;color:#111"></small></h2>
       <div id="earnBody"><p class="note">加载中…</p></div>
       <p class="note" style="line-height:1.9">范围：只列好公司——优质 = 智能选股的基本面合格名单 ｜ 龙头 = 24 家美国大型公司 + 台积电、阿斯麦 ｜ 成长 = 不在标普 500 里、市值 > 100 亿的美国公司，且营收在增长（季度同比 > 5%，财年同比 > 0%） ｜ 持仓/关注 = 你的持仓和关注里的标普 500 成分股 ｜ ★ = 你持有或关注<br>
-        未来 30 天，每天凌晨更新一次 ｜ 日期后标"待定"表示公司还没正式确认，只是预估 ｜ EPS、营收为分析师一致预期 ｜ BBI = 日线收盘价在 BBI 上方▲/下方▼多少 ｜ 距52周高点 = 现价比过去一年最高价低多少（橙色 = 低 10–25%，红色 = 低 25% 以上）<br>
+        未来 30 天，每天凌晨更新一次 ｜ 日期后标"待定"表示公司还没正式确认，只是预估 ｜ EPS、营收为分析师一致预期 ｜ BBI = 日线现价在 BBI 上方▲/下方▼多少 ｜ 距52周高点 = 现价比过去一年最高价低多少（橙色 = 低 10–25%，红色 = 低 25% 以上）<br>
         免责声明：仅为个人观点，不构成投资建议</p>
     </div>
     <div class="view" id="v-videos"><div id="videoList"></div></div>
@@ -396,7 +396,7 @@
     <div class="pane on" id="p-watch">
       <div class="wadd"><input id="wIn" placeholder="输入代码，如 NVDA" onkeydown="if(event.key==='Enter')addSym(this.value)"><button onclick="addSym($('wIn').value)">＋</button></div>
       <div class="wtabs" id="wTabs"></div>
-      <div class="whead"><span>代码</span><span>价格</span><span>涨跌%</span></div>
+      <div class="whead"><span>代码</span><span>现价</span><span>涨跌%</span></div>
       <div id="wList"></div>
       <div id="wMsg" class="wmsg"></div>
     </div>
@@ -473,7 +473,7 @@ function bbiRow(label, r, unit){
     <div class="lbl">${label}：<b class="${r.bull ? "bull" : "bear"}">${r.bull ? "偏多" : "偏空"}</b></div>
     <div class="trk"><div class="bar"><div class="mid"></div><div class="fillb" style="${pos};width:${w}%;background:${col}"></div></div>
       <div class="val ${r.bull ? "bull" : "bear"}">${r.pct > 0 ? "+" : ""}${r.pct}%</div></div>
-    <div class="sub">价格 ${r.close} · BBI ${r.bbi} · 已持续 ${r.bars} ${unit}</div></div>`;
+    <div class="sub">现价 ${r.close} · BBI ${r.bbi} · 已持续 ${r.bars} ${unit}</div></div>`;
 }
 /* VIX 半圆仪表：四个区域各占 45°，区间内线性 */
 const VZ = [[10,15,"平静","#089981"],[15,20,"正常","#7d8fa3"],[20,30,"紧张","#f7a600"],[30,50,"恐慌","#f23645"]];
@@ -565,7 +565,7 @@ function aumCell(v){
 /* 行业ETF + 主题ETF（日线 BBI） */
 function secBlock(list){
   if (!list || !list.length) return "";
-  const head = `<div class="sechead"><span>代码</span><span>名称</span><span style="text-align:center">日线</span><span style="text-align:center">BBI</span><span>4H</span><span>信号</span><span>收盘价</span><span style="text-align:center">52周位置</span><span>距高/低点</span><span style="text-align:right">资产规模</span></div>`;
+  const head = `<div class="sechead"><span>代码</span><span>名称</span><span style="text-align:center">日线</span><span style="text-align:center">BBI</span><span>4H</span><span>信号</span><span>现价</span><span style="text-align:center">52周位置</span><span>距高/低点</span><span style="text-align:right">资产规模</span></div>`;
   return head + [...list].sort((a, b) => b.pct - a.pct).map(s => {
     const col = s.bull ? "#089981" : "#f23645", w = Math.min(Math.abs(s.pct), RANGE) / RANGE * 50;
     const nearHi = s.pos >= 0.5, dist = nearHi ? `距高点 ${s.from_hi}%` : `距低点 +${s.from_lo}%`;
@@ -596,7 +596,7 @@ function loadSector(kind){   // kind = "sectors"（行业ETF）或 "themes"（�
 const SEC = {"Information Technology":"信息技术","Health Care":"医疗","Consumer Discretionary":"可选消费","Consumer Staples":"必需消费",
   "Industrials":"工业","Communication Services":"通信服务","Energy":"能源","Materials":"原材料","Utilities":"公用事业","Real Estate":"房地产","Financials":"金融"};
 const SC_COLS = [
-  ["ticker","代码"],["name","名称"],["sector","板块"],["close","收盘价"],["pct","BBI"],["days","持续(天)"],["sig","信号"],["from_hi","距52周高点"],
+  ["ticker","代码"],["name","名称"],["sector","板块"],["close","现价"],["pct","BBI"],["days","持续(天)"],["sig","信号"],["from_hi","距52周高点"],
   ["rev_growth","营收增长(季/年)"],["op_margin","营业利润率"],["fcf_margin","FCF/营收"],["nd_ebitda","净负债/EBITDA"]];
 let scData = null, scSort = ["pct", -1];
 const pctf = v => v == null ? "—" : (v * 100).toFixed(1) + "%";
@@ -632,7 +632,7 @@ function renderScreen(){
     <table class="sc"><thead><tr>${SC_COLS.map(([c, t]) => `<th onclick="scSortBy('${c}')">${t}${c === k ? (dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr></thead>
     <tbody>${rows.map(r => `<tr>${SC_COLS.map(([c]) => `<td>${scCell(r, c)}</td>`).join("")}</tr>`).join("")}</tbody></table>
     <p class="note" style="line-height:1.9">买卖信号：平均K线变绿 + 股价站上BBI 首次同日成立 = 买入 ｜ 平均K线变红 + 股价跌破BBI 首次同日成立 = 卖出（显示最近 3 天）<br>
-      BBI 列 = (收盘价 − BBI) ÷ BBI × 100% ｜ 基本面标准：营收增长：最近一季同比 &gt;5% 且最近一财年同比 &gt;0%，营业利润率 &gt;15%，自由现金流/营收 &gt;10%，净负债/EBITDA &lt;2<br>
+      BBI 列 = (现价 − BBI) ÷ BBI × 100% ｜ 基本面标准：营收增长：最近一季同比 &gt;5% 且最近一财年同比 &gt;0%，营业利润率 &gt;15%，自由现金流/营收 &gt;10%，净负债/EBITDA &lt;2<br>
       免责声明：仅为个人观点，不构成投资建议</p>`;
 }
 function scSortBy(k){ scSort = [k, scSort[0] === k ? -scSort[1] : -1]; renderScreen(); }
@@ -791,7 +791,7 @@ async function loadVol(){
         <td>${b && b.pct != null ? `<span class="${b.bull ? "bull" : "bear"}">${b.bull ? "▲" : "▼"} ${b.pct > 0 ? "+" : ""}${b.pct}%</span>` : "—"}</td>
         <td>${catTag(c, r.t)}</td></tr>`; }).join("");
     return `<div class="breadth" style="display:grid;grid-template-columns:1fr 1fr"><span>放量上涨：<b>${list(up, "#26a69a")}</b></span><span>放量下跌：<b>${list(dn, "#ef5350")}</b></span></div>` +
-      (rs.length ? `<table class="sc etab earnt" style="table-layout:fixed"><colgroup>${W.map(w => `<col style="width:${w}%">`).join("")}</colgroup><thead><tr><th>代码</th><th>收盘/现价</th><th>52周位置</th><th>涨跌%</th><th>成交量</th><th title="前 20 个交易日平均每天的成交量">平时</th><th>倍数</th><th>成交额</th><th>日线</th><th>类别</th></tr></thead><tbody>${rows}</tbody></table>`
+      (rs.length ? `<table class="sc etab earnt" style="table-layout:fixed"><colgroup>${W.map(w => `<col style="width:${w}%">`).join("")}</colgroup><thead><tr><th>代码</th><th>现价</th><th>52周位置</th><th>涨跌%</th><th>成交量</th><th title="前 20 个交易日平均每天的成交量">平时</th><th>倍数</th><th>成交额</th><th>日线</th><th>类别</th></tr></thead><tbody>${rows}</tbody></table>`
         : `<p class="note" style="margin:6px 4px">${empty}</p>`);
   };
   const wk = ds => "周" + "日一二三四五六"[new Date(ds + "T12:00").getDay()];
@@ -979,7 +979,7 @@ let jgOn; try { jgOn = localStorage.getItem("jg") === "1"; } catch(e){ jgOn = fa
 function showFrame(d, tf){   // 有多个周期（ES/NQ：日线 / 4H）时显示切换按钮；最后一个是“平均K线”开关
   $("bcTF").innerHTML = (d.frames ? Object.keys(d.frames).map(k =>
     `<button class="tfbtn${k === tf ? " on" : ""}">${k}</button>`).join(" ") + " " : "")
-    + `<button class="tfbtn${haOn ? " on" : ""}" data-ha="1" title="平均K线（Heikin-Ashi）：BBI、MACD 和收盘价仍按真实价格计算">平均K线</button>`
+    + `<button class="tfbtn${haOn ? " on" : ""}" data-ha="1" title="平均K线（Heikin-Ashi）：BBI、MACD 和现价仍按真实价格计算">平均K线</button>`
     + ` <button class="tfbtn${jgOn ? " on" : ""}" data-jg="1" title="机构控盘：庄家线（蓝，对应 MACD 的 DIF）上穿散户线（粉，对应 DEA）= 加仓，散户线上穿庄家线 = 清仓">机构控盘</button>`;
   $("bcTF").querySelectorAll("button").forEach(b => b.onclick = () => {
     if (b.dataset.ha) { haOn = !haOn; try { localStorage.setItem("ha", haOn ? "1" : "0"); } catch(e){} showFrame(d, tf); }
