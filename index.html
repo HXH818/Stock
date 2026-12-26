@@ -116,7 +116,7 @@
   .secrow{height:44px;border-bottom:1px solid #f0f1f3;cursor:pointer}
   .secrow .bar{height:12px}
 
-  .secrow .px{text-align:left;font-size:14px;color:#111}
+  .secrow .px{text-align:center;font-size:14px;color:#111}
 
   .secrow .h4{font-size:13px;white-space:nowrap;line-height:1.3} .secrow .h4 small,.secrow .st small{font-size:12px}
   .secrow .st{line-height:1.3;text-align:center} .secrow .dist{text-align:left}
@@ -277,7 +277,7 @@
     <div class="view" id="v-theme">
       <h2 class="hh"><small id="themeUpd" style="margin-left:0;color:#111"></small></h2>
       <div id="themeList"><p class="note">加载中…</p></div>
-      <p class="note" style="line-height:1.9">买卖信号：平均K线变绿 + 股价站上BBI 首次同日成立 = 买入 ｜ 平均K线变红 + 股价跌破BBI 首次同日成立 = 卖出（显示最近 3 天）<br>
+      <p class="note" style="line-height:1.9">买卖信号：平均K线变绿 + 现价站上BBI 首次同日成立 = 买入 ｜ 平均K线变红 + 现价跌破BBI 首次同日成立 = 卖出（显示最近 3 天）<br>
         BBI 列 = (现价 − BBI) ÷ BBI × 100%，正数 = 现价在 BBI 上方，负数 = 在下方 ｜ 条带左绿偏多、右红偏空（±5%，超出顶格）<br>
         排序规则：按 BBI 列由强到弱 ｜ ★新 = 今日由空翻多<br>
         52周位置：左高右低，圆点越靠左越近一年高点 ｜ 悬停看高低价；🔺新高 / 🔻新低 = 今日破位；* 上市不足一年，按上市以来计算<br>
@@ -288,7 +288,7 @@
     <div class="view" id="v-sector">
       <h2 class="hh"><small id="secUpd" style="margin-left:0;color:#111"></small></h2>
       <div id="secList"><p class="note">加载中…</p></div>
-      <p class="note" style="line-height:1.9">买卖信号：平均K线变绿 + 股价站上BBI 首次同日成立 = 买入 ｜ 平均K线变红 + 股价跌破BBI 首次同日成立 = 卖出（显示最近 3 天）<br>
+      <p class="note" style="line-height:1.9">买卖信号：平均K线变绿 + 现价站上BBI 首次同日成立 = 买入 ｜ 平均K线变红 + 现价跌破BBI 首次同日成立 = 卖出（显示最近 3 天）<br>
         BBI 列 = (现价 − BBI) ÷ BBI × 100%，正数 = 现价在 BBI 上方，负数 = 在下方 ｜ 条带左绿偏多、右红偏空（±5%，超出顶格）<br>
         排序规则：按 BBI 列由强到弱 ｜ ★新 = 今日由空翻多<br>
         52周位置：左高右低，圆点越靠左越近一年高点 ｜ 悬停看高低价；🔺新高 / 🔻新低 = 今日破位；* 上市不足一年，按上市以来计算<br>
@@ -565,7 +565,7 @@ function aumCell(v){
 /* 行业ETF + 主题ETF（日线 BBI） */
 function secBlock(list){
   if (!list || !list.length) return "";
-  const head = `<div class="sechead"><span>代码</span><span>名称</span><span style="text-align:center">日线</span><span style="text-align:center">BBI</span><span>4H</span><span>信号</span><span>现价</span><span style="text-align:center">52周位置</span><span>距高/低点</span><span style="text-align:right">资产规模</span></div>`;
+  const head = `<div class="sechead"><span>代码</span><span>名称</span><span style="text-align:center">日线</span><span style="text-align:center">BBI</span><span>4H</span><span>信号</span><span style="text-align:center">现价</span><span style="text-align:center">52周位置</span><span>距高/低点</span><span style="text-align:right">资产规模</span></div>`;
   return head + [...list].sort((a, b) => b.pct - a.pct).map(s => {
     const col = s.bull ? "#089981" : "#f23645", w = Math.min(Math.abs(s.pct), RANGE) / RANGE * 50;
     const nearHi = s.pos >= 0.5, dist = nearHi ? `距高点 ${s.from_hi}%` : `距低点 +${s.from_lo}%`;
@@ -631,7 +631,7 @@ function renderScreen(){
     </div>
     <table class="sc"><thead><tr>${SC_COLS.map(([c, t]) => `<th onclick="scSortBy('${c}')">${t}${c === k ? (dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr></thead>
     <tbody>${rows.map(r => `<tr>${SC_COLS.map(([c]) => `<td>${scCell(r, c)}</td>`).join("")}</tr>`).join("")}</tbody></table>
-    <p class="note" style="line-height:1.9">买卖信号：平均K线变绿 + 股价站上BBI 首次同日成立 = 买入 ｜ 平均K线变红 + 股价跌破BBI 首次同日成立 = 卖出（显示最近 3 天）<br>
+    <p class="note" style="line-height:1.9">买卖信号：平均K线变绿 + 现价站上BBI 首次同日成立 = 买入 ｜ 平均K线变红 + 现价跌破BBI 首次同日成立 = 卖出（显示最近 3 天）<br>
       BBI 列 = (现价 − BBI) ÷ BBI × 100% ｜ 基本面标准：营收增长：最近一季同比 &gt;5% 且最近一财年同比 &gt;0%，营业利润率 &gt;15%，自由现金流/营收 &gt;10%，净负债/EBITDA &lt;2<br>
       免责声明：仅为个人观点，不构成投资建议</p>`;
 }
@@ -680,19 +680,17 @@ async function loadDiv(){
   const mine = new Set([...holds, ...shorts, ...opts].map(h => h.t).concat(watch));
   const dirOf = t => { const L = holds.some(h => h.t === t) || opts.some(o => o.t === t && OT[o.type].bull), S = shorts.some(h => h.t === t) || opts.some(o => o.t === t && !OT[o.type].bull); return {L, S}; };
   // 底背离多一列“距52周新低”，顶背离多一列“距52周新高”；MACD = 现在是金叉还是死叉、已经几天、DIF 在 零轴上还是下
-  const W = [6.8, 8.8, 15.2, 8.0, 8.8, 8.8, 8.8, 8.2, 8.2, 10.0, 8.4];
   const bb = x => x && x.pct != null ? `<span class="${x.bull ? "bull" : "bear"}">${x.bull ? "▲" : "▼"} ${x.pct > 0 ? "+" : ""}${x.pct}%</span>` : "—";
   const table = (rs, bottom) => !rs.length ? '<p class="note" style="margin:6px 4px">最近没有。</p>' :
-    `<table class="sc etab earnt"><colgroup>${W.map(w => `<col style="width:${w}%">`).join("")}</colgroup><thead><tr><th>日期</th><th>代码</th><th>名称</th><th>现价</th>
+    `<table class="sc etab earnt divt"><thead><tr><th>日期</th><th>代码</th><th>现价</th><th>52周位置</th>
       <th>${bottom ? "距52周低点" : "距52周高点"}</th><th>4H</th><th>日线</th><th title="日线的平均K线（Heikin-Ashi）现在是绿还是红、连续几天">平均K线</th><th>MACD</th><th>状态</th><th>类别</th></tr></thead><tbody>${rs.map(r => {
       const dr = dirOf(r.t), warn = (bottom && dr.S) || (!bottom && dr.L), b = r.bbi || {}, m = b.macd;
       const cat = r.cat === "持仓/关注" ? catLabel(r.cat, r.t) : r.cat;
       const ext = bottom ? (b.lo52 == null ? "—" : b.lo52 <= 0.05 ? '<span class="bear">新低</span>' : "+" + b.lo52 + "%")
                          : (b.hi52 == null ? "—" : b.hi52 >= -0.05 ? '<span class="bull">新高</span>' : b.hi52 + "%");
       return `<tr${r.date === divNewest ? ` style="background:#fff4dc" title="最新一天（${divNewest.slice(5)}）的信号"` : ""}><td>${r.date.slice(5)}</td>
-        <td><a onclick="openChart('${r.t}')">${r.t}</a>${warn ? ' <span title="背离方向和你的仓位相反" style="color:#f7a600">⚠</span>' : ""}</td>
-        <td title="${r.name}">${r.name.replace(/([\u4e00-\u9fff])\s+(?=[A-Za-z0-9])|([A-Za-z0-9])\s+(?=[\u4e00-\u9fff])/g, "$1$2")}</td>
-        <td>$${r.last}</td><td>${ext}</td><td>${bb(r.h4)}</td><td>${bb(b)}</td>
+        <td><a onclick="openChart('${r.t}')" title="${r.name}">${r.t}</a>${warn ? ' <span title="背离方向和你的仓位相反" style="color:#f7a600">⚠</span>' : ""}</td>
+        <td>$${r.last}</td><td>${b.hi52 != null && b.lo52 != null ? rng52(r.last, +(r.last / (1 + b.hi52 / 100)).toFixed(2), +(r.last / (1 + b.lo52 / 100)).toFixed(2)) : "—"}</td><td>${ext}</td><td>${bb(r.h4)}</td><td>${bb(b)}</td>
         <td>${b.ha ? `<span class="${b.ha.green ? "bull" : "bear"}">${b.ha.green ? "绿" : "红"}${b.ha.days}天</span>` : "—"}</td>
         <td>${m ? `<span class="${m.gold ? "bull" : "bear"}">${m.gold ? "金叉" : "死叉"}${m.days}天</span>` : "—"}</td>
         <td>${r.wait || r.ago < 0 ? `<span class="${bottom ? "bull" : "bear"}" style="font-weight:600" title="背离条件已满足、有转向迹象，还没${bottom ? "金" : "死"}叉；${bottom ? "金" : "死"}叉后变成确认，条件不成立会自动消失">${r.candle ? (bottom ? "阳线·" : "阴线·") : ""}${bottom ? "待金叉" : "待死叉"}</span>`
@@ -705,6 +703,7 @@ async function loadDiv(){
   $("divBody").innerHTML = `<div class="breadth" style="display:grid;grid-template-columns:1fr 1fr"><span>今日底背离：<b>${today(true)}</b></span><span>今日顶背离：<b>${today(false)}</b></span></div>
     <div class="edate" style="color:#26a69a">底背离<small>价格新低、MACD没新低</small></div>${table(B, true)}
     <div class="edate" style="color:#ef5350">顶背离<small>价格新高、MACD没新高</small></div>${table(T, false)}`;
+  evenCols([...document.querySelectorAll("#divBody table.divt")]);
 }
 
 /* 今日汇总：大盘 + 信号共振（cross.json）+ 放量、内部人买入、期权异动、背离、财报各列几条 */
@@ -767,11 +766,28 @@ async function loadDigest(){
   $("digest").innerHTML = h;
 }
 
+/* 表格各列空白均匀：先按内容自然排一次，量出每列内容宽度，再把剩下的宽度平均分给每一列（按百分比，窗口变宽变窄也成比例） */
+function evenCols(tbls){                                     // 一张表，或几张列相同的表（几张表一起算，上下列对齐）
+  tbls = [].concat(tbls).filter(t => t && t.rows.length);
+  if (!tbls.length) return;
+  const nat = [];
+  for (const t of tbls) {
+    const old = t.querySelector("colgroup"); if (old) old.remove();
+    t.style.tableLayout = "auto"; t.style.width = "auto";
+    [...t.rows[0].cells].forEach((c, i) => nat[i] = Math.max(nat[i] || 0, c.getBoundingClientRect().width));
+  }
+  const W = tbls[0].parentElement.clientWidth, extra = Math.max(0, (W - nat.reduce((a, b) => a + b, 0)) / nat.length);
+  for (const t of tbls) {
+    t.insertAdjacentHTML("afterbegin", `<colgroup>${nat.map(w => `<col style="width:${((w + extra) / W * 100).toFixed(2)}%">`).join("")}</colgroup>`);
+    t.style.tableLayout = "fixed"; t.style.width = "100%";
+  }
+}
+
 /* 52 周位置：左边是 52 周最高、右边是最低，蓝点 = 这个价格在区间里的位置；没有数据显示 — */
 function rng52(px, hi, lo){
   if (!px || !hi || !lo || hi <= lo) return "—";
   const p = Math.max(0, Math.min(1, (px - lo) / (hi - lo)));
-  return `<div class="rng" title="52 周最高 ${hi} · 最低 ${lo}（现在在区间的 ${Math.round(p * 100)}% 位置）">高<div class="trk52"><div class="dot" style="left:${((1 - p) * 100).toFixed(1)}%"></div></div>低</div>`;
+  return `<div class="rng" style="min-width:96px" title="52 周最高 ${hi} · 最低 ${lo}（现在在区间的 ${Math.round(p * 100)}% 位置）">高<div class="trk52"><div class="dot" style="left:${((1 - p) * 100).toFixed(1)}%"></div></div>低</div>`;
 }
 
 /* 成交量异常（vol.json）：今天的成交量是平时的几倍，按倍数从大到小 */
@@ -856,8 +872,9 @@ async function loadIns(){
         <td>${sub ? "" : r.cats.map(c => catTag(c, r.t)).join("")}</td>
 </tr>`; };
   $("insBody").innerHTML = `<div class="breadth">检查 ${d.n} 家 ｜ 最近 ${days} 天 ｜ ${groups.length} 家公司 · ${rs.length} 笔买入${d.pending ? ` ｜ <span style="color:#f7a600">还有 ${d.pending} 家在补读过去 90 天的数据，每 30 分钟接着补</span>` : ""}${(d.missing || []).length ? ` ｜ <span style="color:#f7a600">SEC 还没给出 ${d.missing.map(x => x.slice(5)).join("、")} 的申报目录，这几天的买入暂缺</span>` : ""}</div>` + (!rs.length ? '<p class="note">最近没有符合条件的买入。</p>' :
-    `<table class="sc etab"><colgroup>${INS_W.map(w => `<col style="width:${w}%">`).join("")}</colgroup><thead>${head}</thead><tbody>${groups.map(([t, g]) =>
+    `<table class="sc etab" id="insTbl"><thead>${head}</thead><tbody>${groups.map(([t, g]) =>
       { const rest = (all90[t] || g).filter(r => r !== g[0]); return row(g[0], rest.length) + rest.map(r => row(r, -1)).join(""); }).join("")}</tbody></table>`);
+  evenCols($("insTbl"));
 }
 /* 买家身份只看 SEC 申报表上的勾选项：高管或董事 = 内部人（不管用个人还是基金的名字申报）；只是持股 ≥10% = 大股东（默认隐藏）
    内部人买入 ≥ 1000 万美元：整行浅绿底加粗 */
