@@ -39,7 +39,8 @@
   .oselBtn{display:inline-block;min-width:150px;padding:3px 22px 3px 8px;border:1px solid #ccc;border-radius:4px;background:#fff;cursor:pointer;font-size:13px;position:relative}
   .oselBtn::after{content:"▾";position:absolute;right:7px;color:#888}
   .oselMenu{display:none;position:absolute;left:0;top:100%;margin-top:2px;background:#fff;border:1px solid #ddd;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.12);z-index:50;white-space:nowrap;padding:4px 0}
-  .osel.on .oselMenu{display:block}
+  .osel.on .oselMenu{display:grid;grid-template-columns:auto auto}
+  .oselMenu div.w{grid-column:1/-1}             /* 价差占一整行；单腿两个一行：买Call 买Put / 卖Call 卖Put */
   .oselMenu div{padding:5px 12px;font-size:13px;cursor:pointer}
   .oselMenu div:hover,.oselMenu div.cur{background:#f0f3fa}
   .right{border-left:1px solid #e5e7eb;display:flex;flex-direction:column;min-height:0}
@@ -267,7 +268,7 @@
         列出条件：内部人在公开市场自己买入，金额 ≥ 100 万美元；或 ≥ 10 万美元且占原持股 ≥ 10%；或 90 天内 ≥ 3 人买入<br>
         不列出的：认购增发、私下协议转让、10b5-1 计划内的买入、期权行权、股票奖励、所有卖出<br>
         默认隐藏：大股东（只是持股 ≥10%、不是高管或董事）的买入，勾"大股东"才显示<br>
-        重点关注：<span style="background:#e3f4ea;font-weight:700;padding:0 4px">浅绿底加粗</span> = 高管、董事买入 ≥ 1000 万美元<br>
+        重点关注：<span style="background:#e3f4ea;padding:0 4px">浅绿底</span>、金额加粗 = 高管、董事买入 ≥ 1000 万美元<br>
         多人买入："N人买" = 90 天内有 N 位不同内部人买入，点击展开每一笔<br>
         持股占比：这次买入股数 ÷ 买入前持股；建仓 = 买入前一股都没有；总持股 = 买入后各账户合计<br>
         免责声明：仅为个人观点，不构成投资建议</p>
@@ -350,7 +351,7 @@
       <div class="hbox" id="addBoxO">
         <label>标的 <input id="fOT" placeholder="如 SPY" style="width:70px"></label>
         <span>类型 <select id="fOY" onchange="optForm()" style="display:none">
-          <option value="C">买Call</option><option value="SC">卖Call</option><option value="P">买Put</option><option value="SP">卖Put</option>
+          <option value="C">买Call</option><option value="P">买Put</option><option value="SC">卖Call</option><option value="SP">卖Put</option>
           <option value="BC">牛市看涨价差：买低价Call/卖高价Call</option>
           <option value="BeC">熊市看涨价差：卖低价Call/买高价Call</option>
           <option value="BP">熊市看跌价差：买高价Put/卖低价Put</option>
@@ -407,7 +408,7 @@
     <div class="view" id="v-fin"><div id="fin" class="fill"></div></div>
     <div class="view" id="v-heat"><div id="heat" class="fill"></div></div>
     <div class="view" id="v-news"><div id="news" class="fill"></div></div>
-    <div class="view" id="v-cal"><div id="cal" class="fill" style="max-width:760px"></div></div>   <!-- 限制宽度：插件铺满整个中间区域时，中间空太多，右边的数字离得太远 -->
+    <div class="view" id="v-cal"><div id="cal" class="fill"></div></div>
     <div class="view" id="v-earn">
       <h2 class="hh" style="margin:0 4px 2px"><small id="earnUpd" style="margin-left:0;color:#111"></small></h2>
       <div id="earnBody"><p class="note">加载中…</p></div>
@@ -898,12 +899,12 @@ async function loadIns(){
   const newest = rs.reduce((m, r) => r.date > m ? r.date : m, "");   // 最新买入日的那几行加深背景（不一定是今天：比如今天 12-24、最近一笔是 12-18，就标 12-18 的）
   const row = (r, more) => {
       const ch = r.last ? (r.last / r.price - 1) * 100 : null, sub = more < 0;
-      const big = insBig(r);                                 // 内部人买入 ≥ 1000 万美元：浅绿底 + 加粗（优先于"最新一天"的浅橙底）
-      return `<tr${big ? ` ${sub ? `data-sub="${r.t}" ` : ""}style="${sub ? "display:none;" : ""}background:#e3f4ea;font-weight:700" title="内部人（高管、董事）买入 ≥ 1000 万美元"` : sub ? ` data-sub="${r.t}" style="display:none;background:#f7f8fa"` : r.date === newest ? ` style="background:#fff4dc" title="最新一天（${newest.slice(5)}）的买入"` : ""}><td${sub ? ' style="padding-left:14px"' : ""}><a href="${r.url}" target="_blank" title="买入日 ${r.date}，申报日 ${r.filed || "—"}；点击打开 SEC 原始申报" style="font-weight:400;color:#333;text-decoration:none">${r.date.slice(5)}</a></td>
+      const big = insBig(r);                                 // 内部人买入 ≥ 1000 万美元：浅绿底 + 金额加粗（优先于"最新一天"的浅橙底）
+      return `<tr${big ? ` ${sub ? `data-sub="${r.t}" ` : ""}style="${sub ? "display:none;" : ""}background:#e3f4ea" title="内部人（高管、董事）买入 ≥ 1000 万美元"` : sub ? ` data-sub="${r.t}" style="display:none;background:#f7f8fa"` : r.date === newest ? ` style="background:#fff4dc" title="最新一天（${newest.slice(5)}）的买入"` : ""}><td${sub ? ' style="padding-left:14px"' : ""}><a href="${r.url}" target="_blank" title="买入日 ${r.date}，申报日 ${r.filed || "—"}；点击打开 SEC 原始申报" style="font-weight:400;color:#333;text-decoration:none">${r.date.slice(5)}</a></td>
         <td>${sub ? "" : `<a onclick="openChart('${r.t}')" title="${r.name}">${r.t}</a>${r.cluster && !sub ? ` <span class="ecat" style="border-color:#26a69a;color:#26a69a;cursor:pointer" onclick="insToggle(null, '${r.t}')" title="90 天内有几位不同的内部人买入（每笔 ≥ 5 万美元）。点击看每个人买了什么">${typeof r.cluster === "number" ? r.cluster : "多"}人买</span>` : ""}`}</td>
         <td title="${(r.members ? r.members.join("、") : r.who) + (r.group ? `\n${r.group} 人同一天买入相同股数和价格，多半是公司统一安排` : "") + (r.indirect.length ? "\n通过 " + r.indirect.join("、") + " 持有" : "") + (r.plan ? "\n按事先定好的交易计划（10b5-1）买入" : "")}">${r.group ? r.who : insRole(r)}${(() => { const n = sub || r.group ? 0 : (all90[r.t] || []).filter(x => x.who === r.who && !x.group).length;   // 同一人 90 天内买了几次：右上角标“N次”，点击展开
           return n > 1 ? `<sup style="color:#2962ff;font-size:11px;font-weight:600;cursor:pointer" onclick="insToggle(null, '${r.t}')" title="他 90 天内买了 ${n} 次，点击看每一次">${n}次</sup>` : ""; })()}</td>
-        <td title="${r.shares.toLocaleString()} 股">${cnUnit(r.shares)}${r.group ? ` <span style="color:#888">×${r.group}</span>` : ""}</td><td>$${r.price.toFixed(2)}${r.offer ? `<sup style="color:#888;font-size:11px;font-weight:600" title="增发认购：申报脚注提到增发 / 配售，认购公司新发的股票，不是在二级市场主动买入（有一部分是老股东跟投、帮公司完成融资），信号比主动买入弱">增发</sup>` : ""}</td><td><b>${insUsd(r.value)}</b></td><td title="${r.hold ? r.hold.toLocaleString() + " 股" : ""}" style="text-align:center">${r.hold ? cnUnit(r.hold) : "—"}</td>
+        <td title="${r.shares.toLocaleString()} 股">${cnUnit(r.shares)}${r.group ? ` <span style="color:#888">×${r.group}</span>` : ""}</td><td>$${r.price.toFixed(2)}${r.offer ? `<sup style="color:#888;font-size:11px;font-weight:600" title="增发认购：申报脚注提到增发 / 配售，认购公司新发的股票，不是在二级市场主动买入（有一部分是老股东跟投、帮公司完成融资），信号比主动买入弱">增发</sup>` : ""}</td><td>${big ? `<b>${insUsd(r.value)}</b>` : insUsd(r.value)}</td><td title="${r.hold ? r.hold.toLocaleString() + " 股" : ""}" style="text-align:center">${r.hold ? cnUnit(r.hold) : "—"}</td>
         <td>${r.new ? tag("建仓", "#26a69a", "买入前一股都没有") : r.pct == null ? "—" : r.pct > 1 ? tag(r.pct.toFixed(r.pct >= 10 ? 0 : 1) + " 倍", "#26a69a", "这次买入的股数是他原有持股的 " + r.pct.toFixed(1) + " 倍") : (r.pct * 100).toFixed(r.pct < 0.01 ? 2 : 0) + "%"}</td>
         <td>${r.last ? "$" + r.last.toFixed(2) + (ch == null ? "" : ` <span class="${ch >= 0 ? "bull" : "bear"}">${ch >= 0 ? "+" : ""}${ch.toFixed(1)}%</span>`) : "—"}</td>
         <td>${sub ? "" : rng52(r.last, r.hi52, r.lo52)}</td>
@@ -1458,7 +1459,7 @@ async function loadOpts(){
   return {n: rows.length, pl, todo};
 }
 /* 开期权"类型"下拉：显示和持仓列表一样的上角标（付 = 橙、收 = 蓝），选中后同步到隐藏的 select，再走原来的 optForm */
-const OSEL_TAG = {SC: 0, SP: 0, BC: 1, BP: 1, BuP: 0, BeC: 0};               // 1 = 付钱开仓，0 = 收钱开仓
+const OSEL_TAG = {C: 1, P: 1, SC: 0, SP: 0, BC: 1, BP: 1, BuP: 0, BeC: 0};               // 1 = 付钱开仓，0 = 收钱开仓
 function oselLabel(v){
   const o = [...$("fOY").options].find(x => x.value === v), t = OSEL_TAG[v];
   return (o ? o.textContent : v) + (t === undefined ? "" : `<sup style="font-size:11px;font-weight:600;color:${t ? "#f7a600" : "#2962ff"}">${t ? "付" : "收"}</sup>`);
@@ -1467,7 +1468,7 @@ function oselRender(){
   const sel = $("fOY"), box = $("fOYsel");
   box.querySelector(".oselBtn").innerHTML = oselLabel(sel.value);
   box.querySelector(".oselMenu").innerHTML = [...sel.options].map(o =>
-    `<div class="${o.value === sel.value ? "cur" : ""}" onclick="oselPick('${o.value}')">${oselLabel(o.value)}</div>`).join("");
+    `<div class="${o.value === sel.value ? "cur" : ""}${OT[o.value].legs > 1 ? " w" : ""}" onclick="oselPick('${o.value}')">${oselLabel(o.value)}</div>`).join("");
 }
 function oselToggle(e){ e.stopPropagation(); $("fOYsel").classList.toggle("on"); }
 function oselPick(v){ $("fOY").value = v; $("fOYsel").classList.remove("on"); oselRender(); optForm(); }
