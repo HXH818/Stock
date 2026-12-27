@@ -95,6 +95,7 @@ def jg_calc(f, N=34, M=55, lvl=50):
 
 # ===== 期权：与网页规则一致 =====
 OT = {"C": ("看涨期权", True, True, 1), "P": ("看跌期权", False, True, 1),
+      "SC": ("卖出看涨", False, False, 1), "SP": ("卖出看跌", True, False, 1),
       "BC": ("牛市看涨价差", True, True, 2), "BP": ("熊市看跌价差", False, True, 2),
       "BuP": ("牛市看跌价差", True, False, 2), "BeC": ("熊市看涨价差", False, False, 2)}   # 名称, 看涨?, 借方?, 腿数
 RULE = {"single": (1.0, -0.5, 7), "debit": (0.5, -0.5, 7), "credit": (0.5, -2.0, 21)}   # 止盈, 止损, 到期提醒天数
@@ -179,7 +180,7 @@ def analyze_opt(o, today):
         return quote(q, side, k, T, curve)[0]
     lo, hi = float(o["k1"]), float(o["k2"] or 0)
     t = o["type"]
-    legs_px = {"C": (("c", lo),), "P": (("p", lo),), "BC": (("c", lo), ("c", hi)), "BP": (("p", hi), ("p", lo)),
+    legs_px = {"C": (("c", lo),), "P": (("p", lo),), "SC": (("c", lo),), "SP": (("p", lo),), "BC": (("c", lo), ("c", hi)), "BP": (("p", hi), ("p", lo)),
                "BuP": (("p", hi), ("p", lo)), "BeC": (("c", lo), ("c", hi))}[t]
     vals = [px(*l) for l in legs_px]
     if any(v is None for v in vals): return None
@@ -187,17 +188,19 @@ def analyze_opt(o, today):
     price, qty = float(o["price"]), int(o["qty"])
     pl = val - price if debit else price - val
     max_p = None if legs == 1 else ((hi - lo) - price if debit else price)
-    take, stop, dte_warn = RULE["single" if legs == 1 else "debit" if debit else "credit"]
+    take, stop, dte_warn = RULE["single" if legs == 1 and debit else "debit" if debit else "credit"]   # 卖单腿按收钱类规则
     dte = (pd.Timestamp(o["exp"]) - pd.Timestamp(today)).days
     d = chart(o["t"])
     if dte < 0: act = "⚠ 已到期"
     elif pl <= stop * price: act = "⚠ 止损平仓"
     elif pl >= take * (max_p if legs == 2 and debit else price): act = "✓ 止盈平仓"
+    elif t in ("SC", "SP") and dte <= 7 and d and (d["c"][-1] > lo if t == "SC" else d["c"][-1] < lo):
+        act = "⚠ 价内，可能被行权"                                   # 卖出的期权价内、剩 7 天以内
     elif d and len(d["c"]) >= 30 and exit_sig(d, bull): act = "⚠ 信号平仓"
     elif dte <= dte_warn: act = f"⏰ 剩 {dte} 天"
     else: act = "持有"
     L, H = kkey(lo), kkey(hi)
-    legs_txt = {"C": f"买{L}Call", "P": f"买{L}Put", "BC": f"买{L}Call/卖{H}Call", "BP": f"买{H}Put/卖{L}Put",
+    legs_txt = {"C": f"买{L}Call", "P": f"买{L}Put", "SC": f"卖{L}Call", "SP": f"卖{L}Put", "BC": f"买{L}Call/卖{H}Call", "BP": f"买{H}Put/卖{L}Put",
                 "BuP": f"卖{H}Put/买{L}Put", "BeC": f"卖{L}Call/买{H}Call"}[t]
     nm = f"{o['t']} {'做多' if bull else '做空'}：{legs_txt} {o['exp']}"
     return {"side": "O", "t": nm, "last": val, "day": None, "pnl": pl / price * 100, "amt": pl * qty * 100, "act": act, "dte": dte}
