@@ -785,7 +785,9 @@ async function loadDigest(){
     ${box(`EMA5上穿BBI${up.length ? " · " + up[0].date.slice(5) : ""}`, null, eItems)}
     ${box(`放量异动${vd ? " · " + vd.date.slice(5) : ""}`, "vol", vItems)}
     ${box(`内部交易${buys.length ? " · " + buys[0].filed.slice(5) : ""}`, "ins", iItems)}
-    ${box(`期权异动${uo ? " · " + uo.updated.slice(5, 10) : ""}`, "uoa", uItems)}
+    ${box(`期权异动${uo ? " · " + (() => {   // 休市日后台照样运行，期权数据其实是上一个交易日的：日期不超过最近一个交易日
+      const ud = uo.updated.slice(0, 10), ltd = vo && (vo.closed ? (vo.days[0] || {}).date : vo.date);
+      return (ltd && ud > ltd ? ltd : ud).slice(5); })() : ""}`, "uoa", uItems)}
     ${box(`价格背离${dDay ? " · " + dDay.slice(5) : ""}`, "div", dItems)}
 </div>`;
   $("digest").innerHTML = h;
