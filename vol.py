@@ -19,7 +19,7 @@ OPEN_X = 0.75            # 半小时的量 ≥ 过去 20 天全天平均量的 0
 OPEN_PCT = 2.5           # 并且现价相对昨收涨跌 ≥ 2.5%（含隔夜跳空）
 DAYS = 20                # 平时 = 前 20 个交易日平均
 KEEP = 5                 # 另外列出之前 5 个交易日（全天的量）
-VER = 5
+VER = 6
 
 def universe(today):
     sp = {m["ticker"]: m for m in load("sp500.json", [])}
@@ -140,7 +140,7 @@ def main():
         try: log_open(today, now, rows, got)
         except Exception as e: print("开盘扫描日志失败:", type(e).__name__, e)
     days = [{"date": d, "rows": sorted(past[d], key=lambda r: -r["x"])[:200]} for d in sorted(past, reverse=True)[:KEEP]]
-    out = {"ver": VER, "updated": now.strftime("%Y-%m-%d %H:%M") + " 美东", "n": got, "intraday": slot != "close",
+    out = {"ver": VER, "updated": now.strftime("%Y-%m-%d %H:%M") + " 美东", "n": got, "intraday": slot == "open",
            "date": today, "scan": slot or done, "closed": last_day != today, "rows": rows[:200], "days": days}
     with open("vol.json", "w", encoding="utf-8") as f: json.dump(out, f, ensure_ascii=False)
     print(f"成交量异常完成：检查 {got} 家，放量 {len(rows)} 家")
