@@ -292,6 +292,18 @@ if __name__ == "__main__":
         except Exception as e:
             print("失败: ^VIX", e)
 
+    # 清理过期的 K 线文件：从关注 / 选股里移除的股票，旧文件还留在 charts/，网页点代码会打开这份旧数据（如停在 12-08 的 TSLA）
+    #   最后一根日线早于 10 天前的删掉；删掉后点代码会改为打开 TradingView 的实时图
+    cut10 = (pd.Timestamp.now(tz=TZ) - pd.Timedelta(days=10)).strftime("%Y-%m-%d")
+    for fn in os.listdir("charts"):
+        if not fn.endswith(".json"): continue                # charts/opt 是期权图的文件夹，不动
+        try:
+            with open(f"charts/{fn}", encoding="utf-8") as f: j = json.load(f)
+            fr = j["frames"]["日线"] if "frames" in j else j
+            if fr.get("d") and str(fr["d"][-1])[:10] < cut10:
+                os.remove(f"charts/{fn}"); print("删除过期 K 线:", fn)
+        except Exception as e:
+            print("检查 K 线文件失败:", fn, type(e).__name__)
     with open("data.json", "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False)
 
