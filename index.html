@@ -39,8 +39,8 @@
   .oselBtn{display:inline-block;min-width:150px;padding:3px 22px 3px 8px;border:1px solid #ccc;border-radius:4px;background:#fff;cursor:pointer;font-size:13px;position:relative}
   .oselBtn::after{content:"▾";position:absolute;right:7px;color:#888}
   .oselMenu{display:none;position:absolute;left:0;top:100%;margin-top:2px;background:#fff;border:1px solid #ddd;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.12);z-index:50;white-space:nowrap;padding:4px 0}
-  .osel.on .oselMenu{display:grid;grid-template-columns:auto auto}
-  .oselMenu div.w{grid-column:1/-1}             /* 价差占一整行；单腿两个一行：买Call 买Put / 卖Call 卖Put */
+  .osel.on .oselMenu{display:grid;grid-template-columns:repeat(4,auto)}
+  .oselMenu div.w{grid-column:1/-1}             /* 价差占一整行；单腿四个一行：买Call 买Put 卖Call 卖Put */
   .oselMenu div{padding:5px 12px;font-size:13px;cursor:pointer}
   .oselMenu div:hover,.oselMenu div.cur{background:#f0f3fa}
   .right{border-left:1px solid #e5e7eb;display:flex;flex-direction:column;min-height:0}
@@ -112,6 +112,7 @@
   table.sc th{position:sticky;top:0;background:#f6f7f9;cursor:pointer;user-select:none;text-align:center;padding:7px 8px;border-bottom:1px solid #e5e7eb;white-space:nowrap}
   table.sc td{text-align:center;padding:6px 8px;border-bottom:1px solid #f0f1f3;white-space:nowrap}
   table.sc th:nth-child(-n+3),table.sc td:nth-child(-n+3){text-align:left}
+  table.sc.scrt th:nth-child(3),table.sc.scrt td:nth-child(3){text-align:center}   /* 智能选股：板块居中，代码和名称左对齐 */
   table.sc.uoat{table-layout:fixed;width:100%} table.sc.uoat th,table.sc.uoat td{text-align:center;padding-left:4px;padding-right:4px} table.sc.uoat td.ust{white-space:normal;line-height:1.5}   /* 期权异动：全部居中、列宽固定（合并单元格后各行照样对齐） */
   table.sc tr:hover td{background:#f8faff}
   table.sc td a{color:#2962ff;cursor:pointer;font-weight:600}
@@ -268,7 +269,7 @@
         列出条件：内部人在公开市场自己买入，金额 ≥ 100 万美元；或 ≥ 10 万美元且占原持股 ≥ 10%；或 90 天内 ≥ 3 人买入<br>
         不列出的：认购增发、私下协议转让、10b5-1 计划内的买入、期权行权、股票奖励、所有卖出<br>
         默认隐藏：大股东（只是持股 ≥10%、不是高管或董事）的买入，勾"大股东"才显示<br>
-        重点关注：<span style="background:#e3f4ea;padding:0 4px">浅绿底</span>、金额加粗 = 高管、董事买入 ≥ 1000 万美元<br>
+        重点关注：<span style="background:#e3f4ea;padding:0 4px">浅绿底</span>、金额<b style="color:#0b7a4b">深绿加粗</b> = 高管、董事买入 ≥ 1000 万美元<br>
         多人买入："N人买" = 90 天内有 N 位不同内部人买入，点击展开每一笔<br>
         持股占比：这次买入股数 ÷ 买入前持股；建仓 = 买入前一股都没有；总持股 = 买入后各账户合计<br>
         免责声明：仅为个人观点，不构成投资建议</p>
@@ -381,7 +382,7 @@
       <div id="histList"></div>
       <p class="note" style="line-height:1.9">做多出场：跌 5% 止损 ｜ 涨 10% 止盈 ｜ 平均K线红 + 跌破BBI + MACD死叉 同时成立 = 信号清仓（按日线收盘判断）<br>
         做空出场：涨 5% 止损 ｜ 跌 10% 止盈 ｜ 平均K线绿 + 站上BBI + MACD金叉 同时成立 = 信号平仓；借券利息和分红未计入<br>
-        期权出场：买Call/Put 亏 50% 止损、赚 100% 止盈、剩 7 天提醒 ｜ 借方价差 亏 50% 止损、赚到最大盈利的 50% 止盈、剩 7 天提醒 ｜ 贷方价差 亏损达收入的 2 倍止损、赚到收入的 50% 止盈、剩 21 天提醒 ｜ 看涨类用做多信号、看跌类用做空信号平仓<br>
+        期权出场：买Call/Put 亏 50% 止损、赚 100% 止盈、剩 7 天提醒 ｜ 借方价差 亏 50% 止损、赚到最大盈利的 50% 止盈、剩 7 天提醒 ｜ 卖Call/Put 和贷方价差 亏损达收入的 2 倍止损、赚到收入的 50% 止盈、剩 21 天提醒；卖出的期权价内且剩 7 天以内提醒可能被行权 ｜ 看涨类用做多信号、看跌类用做空信号平仓<br>
         期权报价：买卖中间价；没有报价的合约按相邻合约的隐含波动率估算，标"估"；成本、现价都是每张的金额（每股 × 100）<br>
         合并开仓：同一代码同一方向多次开仓自动合并，开仓价为加权平均成本，天数从第一次买入算起（鼠标停留看每一笔）<br>
         数据保存：持仓明细只保存在本机浏览器，换电脑或清理浏览器数据前请先"导出备份"<br>
@@ -662,7 +663,7 @@ function renderScreen(){
       </div>
     <div class="newlist">52周新低：${lo.length ? lo.map(r => `<button class="tag" style="color:#8e44ad" onclick="openChart('${r.ticker}')">${r.ticker}</button>`).join("") : '<span class="note">无</span>'}</div>
     </div>
-    <table class="sc"><thead><tr>${SC_COLS.map(([c, t]) => `<th onclick="scSortBy('${c}')">${t}${c === k ? (dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr></thead>
+    <table class="sc scrt"><thead><tr>${SC_COLS.map(([c, t]) => `<th onclick="scSortBy('${c}')">${t}${c === k ? (dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr></thead>
     <tbody>${rows.map(r => `<tr>${SC_COLS.map(([c]) => `<td>${scCell(r, c)}</td>`).join("")}</tr>`).join("")}</tbody></table>
     <p class="note" style="line-height:1.9">选股标准：营收季度同比 &gt; 5% 且财年同比 &gt; 0%，营业利润率 &gt; 15%，自由现金流/营收 &gt; 10%，净负债/EBITDA &lt; 2（不含金融股）<br>
       买卖信号：平均K线变绿 + 现价站上BBI 首次同日成立 = 买入；变红 + 跌破BBI = 卖出（显示最近 3 天）<br>
@@ -760,7 +761,7 @@ async function loadDigest(){
     ${dt.vix ? (z => `VIX <b style="color:${z[3]}">${dt.vix.value}</b>（<span class="${dt.vix.chg > 0 ? "bear" : "bull"}">${dt.vix.chg > 0 ? "+" : ""}${dt.vix.pct}%</span>）<b style="color:${z[3]}">${z[2]}</b><br>`)(VZ.find(z => dt.vix.value <= z[1]) || VZ[3]) : ""}
     <div style="display:inline-grid;grid-template-columns:repeat(10,max-content);column-gap:14px">${dt.items.map(it =>
       `<span>${it.name}:</span><span>日线</span>${dir(it.d1, "天")}<span style="color:#ccc">|</span><span>4H</span>${dir(it.h4, "根")}`).join("")}</div></div>`;
-  h += `<div class="edate">信号共振<small>最近 7 天（约 5 个交易日）同一只股票出现 2 种以上信号${cr ? " ｜ " + cr.updated : ""}</small></div>`;
+  h += `<div class="edate">信号共振<small>最近 5 个交易日同一只股票出现 2 种以上信号${cr ? " ｜ " + cr.updated : ""}</small></div>`;
   h += rows.length ? `<table class="sc etab earnt" style="table-layout:fixed"><colgroup>${W.map(w => `<col style="width:${w}%">`).join("")}</colgroup>
     <thead><tr><th>代码</th><th>名称</th><th>方向</th><th>几种</th><th>信号</th><th>日线</th><th>类别</th></tr></thead><tbody>${rows.map(r => {
       const b = r.bbi, c = r.cats.includes("持仓/关注") && catTag("持仓/关注", r.t) ? "持仓/关注" : r.cats[0];
@@ -769,7 +770,7 @@ async function loadDigest(){
         <td style="text-align:center;white-space:normal;overflow:visible">${r.sigs.map(x => `<span style="color:${col(x.d)};white-space:nowrap" title="${x.date.slice(5)} ${x.txt}">${sname(x)}</span>`).join(" + ")}</td>
         <td>${b && b.pct != null ? `<span class="${b.bull ? "bull" : "bear"}">${b.bull ? "▲" : "▼"} ${b.pct > 0 ? "+" : ""}${b.pct}%</span>` : "—"}</td>
         <td>${c ? catTag(c, r.t) : ""}</td></tr>`; }).join("")}</tbody></table>`
-    : `<p class="note" style="margin:6px 4px">最近 7 天没有同时出现 2 种信号的股票。</p>`;
+    : `<p class="note" style="margin:6px 4px">最近 5 个交易日没有同时出现 2 种信号的股票。</p>`;
   // 各页面的重点
   // 每条分成几段（代码 / 数字 / 数字）：整个框用一张网格，每列按内容宽度，列与列之间的空隙一样大（铺满框宽）；
   //   上下几行自然对齐；第一列（代码）和最后一列左对齐，中间的居中
@@ -780,7 +781,7 @@ async function loadDigest(){
   const vItems = vd ? vd.rows.slice(0, 5).map(r => [tk(r.t), r.x + "倍", `<span class="${r.pct > 0 ? "bull" : "bear"}">${r.pct > 0 ? "+" : ""}${r.pct}%</span>`]) : [];
   const pb = ins ? ins.buys.filter(b => !insHolder(b)) : [];   // 只看内部人（高管、董事），不含大股东
   const buys = pb.filter(b => b.filed === pb.reduce((m, x) => x.filed > m ? x.filed : m, ""));
-  const iItems = buys.sort((a, b) => b.value - a.value).slice(0, 5).map(b => [tk(b.t), insRole(b), insBig(b) ? `<b>${insUsd(b.value)}</b>` : insUsd(b.value)]);
+  const iItems = buys.sort((a, b) => b.value - a.value).slice(0, 5).map(b => [tk(b.t), insRole(b), insBig(b) ? `<b style="color:#0b7a4b;font-size:calc(1em + 1px)">${insUsd(b.value)}</b>` : insUsd(b.value)]);
   const sc = {};
   for (const r of (uo && uo.rows) || []) { if (r.side !== "buy" && r.side !== "sell") continue;
     const bull = (r.type === "call") === (r.side === "buy"); (sc[r.t] = sc[r.t] || [0, 0])[bull ? 0 : 1] += r.prem || 0; }
@@ -904,7 +905,7 @@ async function loadIns(){
         <td>${sub ? "" : `<a onclick="openChart('${r.t}')" title="${r.name}">${r.t}</a>${r.cluster && !sub ? ` <span class="ecat" style="border-color:#26a69a;color:#26a69a;cursor:pointer" onclick="insToggle(null, '${r.t}')" title="90 天内有几位不同的内部人买入（每笔 ≥ 5 万美元）。点击看每个人买了什么">${typeof r.cluster === "number" ? r.cluster : "多"}人买</span>` : ""}`}</td>
         <td title="${(r.members ? r.members.join("、") : r.who) + (r.group ? `\n${r.group} 人同一天买入相同股数和价格，多半是公司统一安排` : "") + (r.indirect.length ? "\n通过 " + r.indirect.join("、") + " 持有" : "") + (r.plan ? "\n按事先定好的交易计划（10b5-1）买入" : "")}">${r.group ? r.who : insRole(r)}${(() => { const n = sub || r.group ? 0 : (all90[r.t] || []).filter(x => x.who === r.who && !x.group).length;   // 同一人 90 天内买了几次：右上角标“N次”，点击展开
           return n > 1 ? `<sup style="color:#2962ff;font-size:11px;font-weight:600;cursor:pointer" onclick="insToggle(null, '${r.t}')" title="他 90 天内买了 ${n} 次，点击看每一次">${n}次</sup>` : ""; })()}</td>
-        <td title="${r.shares.toLocaleString()} 股">${cnUnit(r.shares)}${r.group ? ` <span style="color:#888">×${r.group}</span>` : ""}</td><td>$${r.price.toFixed(2)}${r.offer ? `<sup style="color:#888;font-size:11px;font-weight:600" title="增发认购：申报脚注提到增发 / 配售，认购公司新发的股票，不是在二级市场主动买入（有一部分是老股东跟投、帮公司完成融资），信号比主动买入弱">增发</sup>` : ""}</td><td>${big ? `<b>${insUsd(r.value)}</b>` : insUsd(r.value)}</td><td title="${r.hold ? r.hold.toLocaleString() + " 股" : ""}" style="text-align:center">${r.hold ? cnUnit(r.hold) : "—"}</td>
+        <td title="${r.shares.toLocaleString()} 股">${cnUnit(r.shares)}${r.group ? ` <span style="color:#888">×${r.group}</span>` : ""}</td><td>$${r.price.toFixed(2)}${r.offer ? `<sup style="color:#888;font-size:11px;font-weight:600" title="增发认购：申报脚注提到增发 / 配售，认购公司新发的股票，不是在二级市场主动买入（有一部分是老股东跟投、帮公司完成融资），信号比主动买入弱">增发</sup>` : ""}</td><td>${big ? `<b style="color:#0b7a4b;font-size:calc(1em + 1px)">${insUsd(r.value)}</b>` : insUsd(r.value)}</td><td title="${r.hold ? r.hold.toLocaleString() + " 股" : ""}" style="text-align:center">${r.hold ? cnUnit(r.hold) : "—"}</td>
         <td>${r.new ? tag("建仓", "#26a69a", "买入前一股都没有") : r.pct == null ? "—" : r.pct > 1 ? tag(r.pct.toFixed(r.pct >= 10 ? 0 : 1) + " 倍", "#26a69a", "这次买入的股数是他原有持股的 " + r.pct.toFixed(1) + " 倍") : (r.pct * 100).toFixed(r.pct < 0.01 ? 2 : 0) + "%"}</td>
         <td>${r.last ? "$" + r.last.toFixed(2) + (ch == null ? "" : ` <span class="${ch >= 0 ? "bull" : "bear"}">${ch >= 0 ? "+" : ""}${ch.toFixed(1)}%</span>`) : "—"}</td>
         <td>${sub ? "" : rng52(r.last, r.hi52, r.lo52)}</td>
