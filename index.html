@@ -14,20 +14,12 @@
   body{margin:0;background:#ffffff;color:#1a1a1a;font-variant-numeric:tabular-nums;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;height:100vh;display:flex;flex-direction:column}
   button{font-family:inherit}
   .top{display:flex;align-items:center;gap:12px;padding:4px 14px;border-bottom:1px solid #e5e7eb}
-  .brand{font-size:16px;font-weight:700}
-  .brand small{display:block;font-size:12px;color:#888;font-weight:400}
-  .search{margin-left:auto;display:flex;background:#f3f4f6;border:1px solid #d1d5db;border-radius:20px;padding:2px 6px 2px 12px}
-  .search input{background:none;border:0;color:#111;width:200px;outline:none;font-size:14px}
-  .search button{background:none;border:0;color:#666;cursor:pointer;font-size:16px}
-  .recbtn{background:#2962ff;border:0;color:#fff;padding:4px 12px;border-radius:6px;cursor:pointer}
   .main{flex:1;display:grid;grid-template-columns:132px 1fr 242px;min-height:0}
   .side{border-right:1px solid #e5e7eb;padding:12px 6px;overflow:auto}
-  .side .cap{font-size:12px;color:#999;margin:6px 10px}
   .side button{display:flex;align-items:center;gap:9px;width:100%;text-align:left;background:none;border:0;color:#333;font-size:15px;padding:9px 10px;border-radius:6px;cursor:pointer}
   .side button svg{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
   .side button.on{background:#e8eefc;color:#2962ff;font-weight:600}
   .side .sep{border-top:1px solid #2962ff;margin:8px 10px}
-  .side .grp{font-size:13px;color:#999;padding:10px 12px 2px;cursor:default}
   .side button.sub{font-size:14px;padding:7px 8px 7px 22px}
   .center{display:flex;flex-direction:column;min-height:0;overflow:auto;padding:4px 8px;scrollbar-gutter:stable}   /* 不管有没有滚动条都预留位置，页面宽度才一致 */
   .view{display:none;flex:1;flex-direction:column;min-height:0}
@@ -52,10 +44,6 @@
   #wList{flex:0 1 auto;overflow-y:auto}   /* 三列固定等宽：切换分组时各列宽度不变 */
   #wPick{display:none;position:fixed;z-index:30;background:#fff;border:1px solid #e5e7eb;border-radius:6px;box-shadow:0 4px 12px rgba(0,0,0,.08);min-width:100px;padding:4px 0}
   #wPick div{padding:6px 12px;font-size:12px;cursor:pointer;white-space:nowrap} #wPick div:hover{background:#f3f4f6} #wPick div.cur{color:#2962ff;font-weight:600}
-  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
-  .chip{background:#f1f3f6;border-radius:4px;display:flex;align-items:center}
-  .chip button{background:none;border:0;color:#222;cursor:pointer;padding:5px 4px 5px 9px;font-size:13px}
-  .chip .x{color:#999;padding:5px 8px 5px 2px}
   .wadd{display:flex;gap:4px;margin-bottom:8px}
   .wadd input{flex:1;min-width:0;border:1px solid #d1d5db;border-radius:4px;padding:5px 8px;font-size:13px}
   .wadd button{border:1px solid #d1d5db;background:#f3f4f6;border-radius:4px;cursor:pointer;padding:0 10px}
@@ -165,8 +153,6 @@
   .hbox.on{display:flex}
   .hbox input{border:1px solid #d1d5db;border-radius:4px;padding:4px 6px;font-size:13px}
   .hmsg{font-size:12px;color:#888}
-  .rvsec{border:1px solid #e5e7eb;border-radius:8px;padding:8px 12px;margin:0 4px 10px;font-size:13px;line-height:1.9}
-  .rvsec h4{margin:0 0 2px;font-size:14px}
   .hsub{font-size:14px;margin:30px 4px 10px}
   .hsec{display:flex;align-items:center;gap:10px;margin:30px 4px 10px}   /* 做多 / 期权 / 做空 之间留宽一点 */
   .edate{font-size:14px;font-weight:700;margin:14px 4px 4px;padding-bottom:4px;border-bottom:2px solid #e5e7eb} .edate small{font-weight:400;color:#888;margin-left:6px}
@@ -195,10 +181,10 @@
   .stb .dot{position:absolute;top:50%;width:11px;height:11px;margin:-5.5px 0 0 -5.5px;border-radius:50%;border:2px solid #fff}
   .act{font-weight:700} .mini{border:0;background:none;color:#2962ff;cursor:pointer;font-size:12px;padding:0 4px}
   #mark{display:none}
-  body.rec .side,body.rec .right,body.rec .search,body.rec .recbtn{display:none}
+  body.rec .side,body.rec .right{display:none}
   body.rec .main{grid-template-columns:1fr}
   body.rec #mark{display:block;position:fixed;right:28px;bottom:20px;opacity:.55;font-size:22px;font-weight:600}
-  @media(max-width:900px){.main{grid-template-columns:1fr;grid-template-rows:auto 1fr auto}.side{display:flex;overflow-x:auto}.side .cap,.side .sep{display:none}.side button{white-space:nowrap;width:auto}.right{min-height:0;max-height:240px;overflow:auto;border-left:0;border-top:1px solid #e5e7eb}.right .tabs button{padding:6px}}
+  @media(max-width:900px){.main{grid-template-columns:1fr;grid-template-rows:auto 1fr auto}.side{display:flex;overflow-x:auto}.side .sep{display:none}.side button{white-space:nowrap;width:auto}.right{min-height:0;max-height:240px;overflow:auto;border-left:0;border-top:1px solid #e5e7eb}.right .tabs button{padding:6px}}
 </style>
 </head>
 <body>
@@ -406,9 +392,6 @@
     <div class="view" id="v-stock">
       <div id="chart"></div>
     </div>
-    <div class="view" id="v-fin"><div id="fin" class="fill"></div></div>
-    <div class="view" id="v-heat"><div id="heat" class="fill"></div></div>
-    <div class="view" id="v-news"><div id="news" class="fill"></div></div>
     <div class="view" id="v-cal"><div id="cal" class="fill"></div></div>
     <div class="view" id="v-earn">
       <h2 class="hh" style="margin:0 4px 2px"><small id="earnUpd" style="margin-left:0;color:#111"></small></h2>
@@ -451,7 +434,6 @@
 <script>
 /* ========= 常改的设置 ========= */
 const CHANNEL = "美股频道";
-const SLOGAN  = "";
 const DEFAULT = ["AMEX:SPY","NASDAQ:QQQ","NASDAQ:AAPL","NASDAQ:NVDA","NASDAQ:MSFT","NASDAQ:TSLA"];
 const STUDIES = [{id:"MAExp@tv-basicstudies", inputs:{length:20}}, {id:"MACD@tv-basicstudies"}];  // 录制模式用的嵌入图表
 const TV_LAYOUT = "";   // 你的 TradingView 布局编号（网址 chart/ 后面那串），留空则打开你最近用过的布局
@@ -477,7 +459,6 @@ const short = s => s.split(":").pop();
 
 /* 当前股票 + 周期 */
 let cur = "NASDAQ:TSLA", tf = "D";
-const TF = [["1","1分钟"],["5","5分钟"],["15","15分钟"],["30","30分钟"],["60","1小时"],["240","4小时"],["D","日线"],["W","周线"],["M","月线"]];
 
 function drawChart(){
   document.querySelectorAll("#tf button").forEach(b => b.classList.toggle("on", b.dataset.tf === tf));
@@ -866,7 +847,6 @@ const cnUnit = v => v >= 1e8 ? (v / 1e8).toFixed(1) + "亿" : v >= 1e6 ? Math.ro
 const usdWan = v => "$" + cnUnit(v);
 // 内部交易的金额：1000 万到 1 亿之间写成"千万"（最多一位小数，如 $5.0千万），其余同 usdWan（万 / 亿）
 const insUsd = v => v >= 9.995e7 ? "$" + (v / 1e8).toFixed(1) + "亿" : v >= 9.995e6 ? "$" + (v / 1e7).toFixed(1) + "千万" : usdWan(v);
-const INS_W = [7.0, 10.0, 8.4, 6.6, 9.6, 8.4, 8.6, 6.6, 12.4, 13.4, 9.0];
 // "持仓/关注" 类别按你自己的数据细分：只在持仓里 → 持仓；只在关注里 → 关注；两边都有 → 持仓/关注
 // 类别标签：持仓 = 橙色、关注 = 蓝色（代替代码后面的 ★）
 function catTag(c, t){
@@ -1672,9 +1652,6 @@ function showView(v){
   if (v === "sector") loadSector("sectors"); if (v === "uoa") loadUoa(); if (v === "earn") loadEarn(); if (v === "ins") loadIns(); if (v === "div") loadDiv(); if (v === "vol") loadVol();
   if (v === "theme") loadSector("themes");
   if (v === "hold") loadHold(); if (v === "digest") loadDigest();
-  if (v === "fin") widget("fin", "financials", {symbol:cur, colorTheme:"light", displayMode:"regular", isTransparent:true, locale:"zh_CN", width:"100%", height:"100%"});
-  if (v === "heat" && !loaded.heat) widget("heat", "stock-heatmap", {dataSource:"SPX500", blockSize:"market_cap_basic", blockColor:"change", grouping:"sector", locale:"zh_CN", colorTheme:"light", hasTopBar:true, isZoomEnabled:true, hasSymbolTooltip:true, width:"100%", height:"100%"});
-  if (v === "news" && !loaded.news) widget("news", "timeline", {feedMode:"market", market:"stock", colorTheme:"light", isTransparent:true, displayMode:"regular", width:"100%", height:"100%", locale:"zh_CN"});
   if (v === "cal" && !loaded.cal) widget("cal", "events", {colorTheme:"light", isTransparent:true, width:"100%", height:"100%", locale:"zh_CN", importanceFilter:"0,1", countryFilter:"us"});
   loaded[v] = true;
   if (document.querySelector(`#side button[data-view="${v}"]`)) try { sessionStorage.setItem("view", v); } catch(e){}   // 记住当前页面，F5 刷新后回到这里
@@ -1761,12 +1738,6 @@ function moveGroup(g, step){   // 分组标签左移 / 右移一位（菜单保�
   const i = wGroups.indexOf(g), j = i + step; if (i < 0 || j < 0 || j >= wGroups.length) return;
   [wGroups[i], wGroups[j]] = [wGroups[j], wGroups[i]]; saveGroups(); renderWatch(); $("wMenu").classList.add("open");
 }
-function editGroup(g){   // 一个“编辑”：改名字就是改名；把名字清空再确定 = 删除这个分组
-  const n = prompt(`编辑分组“${g}”\n改名：输入新名字\n删除：清空后点确定（里面的股票不再属于任何分组，在“全部”里还能看到）`, g);
-  if (n === null) return;
-  if (!n.trim()) { delGroup(g, true); return; }
-  renameGroup(g, n);
-}
 function renameGroup(g, given){
   const n = (given ?? prompt(`分组“${g}”改名为`, g) ?? "").trim();
   if (!n || n === g || ["全部", "不分组"].includes(n) || wGroups.includes(n)) return;
@@ -1840,6 +1811,7 @@ syncHoldings();   // 持仓或关注有变化时同步给后台（没变化就�
 // 确保持仓、期权标的、关注列表都在 tracked.txt 里（后台才会算它们的日线和 4H）；都在的话什么也不做
 if (LS.get("gh_token", "")) ghTrack([...new Set([...holds, ...shorts, ...opts].map(h => h.t).concat(watch))], true).catch(() => {});
 let startView = "digest"; try { startView = sessionStorage.getItem("view") || "digest"; } catch(e){}
+if (!document.querySelector(`#side button[data-view="${startView}"]`)) startView = "digest";   // 记住的页面已经不存在时回到今日汇总
 showView(startView);
 </script>
 <!-- 访问统计：只记页面访问次数、大致国家和设备，不记个人信息；no_onload = 不自动记，由 showView 每打开一个页面记一次 -->
