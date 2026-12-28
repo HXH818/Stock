@@ -98,7 +98,8 @@ def ha_signal(k, look=3):
 def ohlc(tk, period, interval, key=None, prepost=False):
     if interval == "1d" and period == "1y":
         period = "2y"          # 雅虎的 "1y" 有时只给 10 个多月（例如从 1/22 开始，只有 220 根）；多取一些，保存时只留最近 252 根
-    k = yf.Ticker(tk).history(period=period, interval=interval, prepost=prepost)[["Open", "High", "Low", "Close"]].dropna()
+    k = yf.Ticker(tk).history(period=period, interval=interval, prepost=prepost)
+    k = k[["Open", "High", "Low", "Close"] + (["Volume"] if "Volume" in k else [])].dropna(subset=["Open", "High", "Low", "Close"])   # 成交量一起保存（网页 K 线下方可选显示）
     if k.index.tz is not None:
         k.index = k.index.tz_convert(TZ)
     if interval == "1d" and key:
@@ -113,14 +114,15 @@ def fill_from_hourly(tk, k, key):
     if len(recent) < 2 or not (recent.index.to_series().diff() > pd.Timedelta(days=4)).any():
         return k
     try:
-        h = yf.Ticker(tk).history(period="60d", interval="1h", prepost=False)[["Open", "High", "Low", "Close"]].dropna()
+        h = yf.Ticker(tk).history(period="60d", interval="1h", prepost=False)
+        h = h[["Open", "High", "Low", "Close"] + (["Volume"] if "Volume" in h else [])].dropna(subset=["Open", "High", "Low", "Close"])
     except Exception:
         return k
     if h.empty: return k
     h.index = h.index.tz_convert(TZ)
     have = set(k.index.strftime("%Y-%m-%d"))
     g = h.groupby(h.index.strftime("%Y-%m-%d"))
-    day = g.agg({"Open": "first", "High": "max", "Low": "min", "Close": "last"})
+    day = g.agg({"Open": "first", "High": "max", "Low": "min", "Close": "last", **({"Volume": "sum"} if "Volume" in h else {})})
     miss = [d for d in day.index if d not in have and d < k.index[-1].strftime("%Y-%m-%d")]
     if not miss: return k
     print("用 1 小时线补日线:", key, miss)
@@ -145,7 +147,8 @@ def patch_daily(k, key):
     add = hole + (tail if len(tail) <= 3 else [])
     if not add: return k
     print("补回缺失的日线:", key, [old["d"][i] for i in add])
-    rows = pd.DataFrame({c: [old[c.lower()[0]][i] for i in add] for c in ["Open", "High", "Low", "Close"]},
+    cols = ["Open", "High", "Low", "Close"] + (["Volume"] if "Volume" in k else [])
+    rows = pd.DataFrame({c: [(old.get(c.lower()[0]) or [0] * len(old["d"]))[i] for i in add] for c in cols},   # 旧文件没有成交量时补 0
                         index=pd.DatetimeIndex([pd.Timestamp(old["d"][i], tz=TZ) for i in add]))
     return pd.concat([k, rows]).sort_index()
 
@@ -155,7 +158,7 @@ def to_4h(k1, anchor):
     shifted = k1.index - pd.Timedelta(hours=h, minutes=m)
     key = shifted.normalize() + ((shifted - shifted.normalize()) // pd.Timedelta(hours=4)) * pd.Timedelta(hours=4)
     g = k1.groupby(key)
-    k4 = g.agg({"Open": "first", "High": "max", "Low": "min", "Close": "last"})
+    k4 = g.agg({"Open": "first", "High": "max", "Low": "min", "Close": "last", **({"Volume": "sum"} if "Volume" in k1 else {})})
     k4.index = g.apply(lambda x: x.index[0])          # 每根 4H 线的开始时间
     return k4
 
@@ -164,7 +167,10 @@ def pack(k, intraday=False):
     k = k.tail(N_CHART)
     d = ([int(x.tz_localize(None).timestamp()) for x in k.index] if intraday
          else [x.strftime("%Y-%m-%d") for x in k.index])
-    return {"d": d, **{c.lower()[0]: [round(float(v), 2) for v in k[c]] for c in ["Open", "High", "Low", "Close"]}}
+    out = {"d": d, **{c.lower()[0]: [round(float(v), 2) for v in k[c]] for c in ["Open", "High", "Low", "Close"]}}
+    if "Volume" in k and k["Volume"].fillna(0).sum() > 0:  # 成交量（整数）；VIX 这类没有成交量的不存
+        out["v"] = [int(v) for v in k["Volume"].fillna(0)]
+    return out
 
 _SP = None
 def company_name(tk, cached):

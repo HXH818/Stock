@@ -813,10 +813,10 @@ function rng52(px, hi, lo){
 async function loadVol(){
   const d = await fetch("vol.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).catch(() => null);
   if (!d) { $("volBody").innerHTML = '<p class="note">还没有数据：下一个交易日盘中后台更新时会自动生成。</p>'; return; }
-  // 周末留下的"休市"数据，到了工作日开盘扫描（9:50）之前不算今天休市
+  // 周末留下的"休市"数据，到了工作日开盘扫描（10:00 那次运行）之前不算今天休市
   const wd = !["Sat", "Sun"].includes(new Date().toLocaleDateString("en-US", {timeZone: "America/New_York", weekday: "short"}));
   const pre = d.closed && d.date !== todayNY() && wd;
-  $("volUpd").textContent = d.updated + (pre ? "（今天 9:50 开盘扫描）" : d.closed ? "（今天休市）" : d.intraday ? "（开盘扫描，只有开盘约半小时的量）" : "（收盘扫描，全天的量）") + " ｜ 检查 " + d.n + " 家";
+  $("volUpd").textContent = d.updated + (pre ? "（今天 10:00 开盘扫描）" : d.closed ? "（今天休市）" : d.intraday ? "（开盘扫描，只有开盘约半小时的量）" : "（收盘扫描，全天的量）") + " ｜ 检查 " + d.n + " 家";
   const big = v => v >= 1e9 ? (v / 1e9).toFixed(2) + "B" : v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e3 ? Math.round(v / 1e3) + "K" : v;
   const W = [8, 9, 14, 9, 10, 10, 8, 10, 10, 12];
   const list = (rs, c) => rs.length ? rs.slice(0, 12).map(r => `<a onclick="openChart('${r.t}')" style="color:${c}">${r.t}</a>`).join("、") + (rs.length > 12 ? ` 等 ${rs.length} 家` : "") : "无";
@@ -840,7 +840,7 @@ async function loadVol(){
     if (nth === 3) out.push(m % 3 === 0 ? "季度期权到期 · 指数调整" : "月度期权到期");
     if ((m === 12 && nth === 2) || (m === 6 && last)) out.push("罗素指数调整");
     return out.map(t => `<span style="margin-left:6px;padding:0 6px;border-radius:4px;background:#fff4dc;color:#b26a00;font-size:12px;font-weight:600">${t}</span>`).join(""); };
-  $("volBody").innerHTML = `<div class="edate">今天<small>${pre ? "等待开盘扫描" : d.closed ? "休市" : d.intraday ? "开盘扫描" : "收盘扫描"}</small>${special(d.date || "")}</div>` + section(d.rows, pre ? "今天 9:50 开盘扫描后显示。" : d.closed ? "今天休市。" : "这次扫描没有放量的股票。") +
+  $("volBody").innerHTML = `<div class="edate">今天<small>${pre ? "等待开盘扫描" : d.closed ? "休市" : d.intraday ? "开盘扫描" : "收盘扫描"}</small>${special(d.date || "")}</div>` + section(d.rows, pre ? "今天 10:00 开盘扫描后显示。" : d.closed ? "今天休市。" : "这次扫描没有放量的股票。") +
     (d.days || []).map(x => `<div class="edate">${x.date.slice(5)} ${wk(x.date)}<small>全天的量</small>${special(x.date)}</div>` + section(x.rows, "没有放量的股票。")).join("");
 }
 
@@ -1016,14 +1016,17 @@ function openChart(t){
 }
 let haOn; try { haOn = localStorage.getItem("ha") === "1"; } catch(e){ haOn = false; }   // 平均K线（Heikin-Ashi）开关，记住上次的选择
 let jgOn; try { jgOn = localStorage.getItem("jg") === "1"; } catch(e){ jgOn = false; }   // “机构控盘”副图开关
+let volOn; try { volOn = localStorage.getItem("vol") === "1"; } catch(e){ volOn = false; }   // 成交量柱开关（默认不显示）
 function showFrame(d, tf){   // 有多个周期（ES/NQ：日线 / 4H）时显示切换按钮；最后一个是“平均K线”开关
   $("bcTF").innerHTML = (d.frames ? Object.keys(d.frames).map(k =>
     `<button class="tfbtn${k === tf ? " on" : ""}">${k}</button>`).join(" ") + " " : "")
     + `<button class="tfbtn${haOn ? " on" : ""}" data-ha="1" title="平均K线（Heikin-Ashi）：BBI、MACD 和现价仍按真实价格计算">平均K线</button>`
-    + ` <button class="tfbtn${jgOn ? " on" : ""}" data-jg="1" title="机构控盘：庄家线（蓝，对应 MACD 的 DIF）上穿散户线（粉，对应 DEA）= 加仓，散户线上穿庄家线 = 清仓">机构控盘</button>`;
+    + ` <button class="tfbtn${jgOn ? " on" : ""}" data-jg="1" title="机构控盘：庄家线（蓝，对应 MACD 的 DIF）上穿散户线（粉，对应 DEA）= 加仓，散户线上穿庄家线 = 清仓">机构控盘</button>`
+    + ((d.frames ? d.frames[tf] : d).v ? ` <button class="tfbtn${volOn ? " on" : ""}" data-vol="1" title="在 K 线下方显示成交量柱（涨绿跌红）">成交量</button>` : "");   // 没有成交量的（如 VIX）不显示这个按钮
   $("bcTF").querySelectorAll("button").forEach(b => b.onclick = () => {
     if (b.dataset.ha) { haOn = !haOn; try { localStorage.setItem("ha", haOn ? "1" : "0"); } catch(e){} showFrame(d, tf); }
     else if (b.dataset.jg) { jgOn = !jgOn; try { localStorage.setItem("jg", jgOn ? "1" : "0"); } catch(e){} showFrame(d, tf); }
+    else if (b.dataset.vol) { volOn = !volOn; try { localStorage.setItem("vol", volOn ? "1" : "0"); } catch(e){} showFrame(d, tf); }
     else showFrame(d, b.textContent); });
   drawBBI(d.frames ? {...d, ...d.frames[tf], intraday: tf !== "日线"} : d);
 }
@@ -1048,6 +1051,12 @@ function drawBBI(d){
     candles.setData(T.map((t, i) => { const hc = (d.o[i] + d.h[i] + d.l[i] + d.c[i]) / 4, ho = i ? (po + pc) / 2 : (d.o[i] + d.c[i]) / 2;
       po = ho; pc = hc; return {time:t, open:ho, high:Math.max(d.h[i], ho, hc), low:Math.min(d.l[i], ho, hc), close:hc}; }));
   } else candles.setData(T.map((t, i) => ({time:t, open:d.o[i], high:d.h[i], low:d.l[i], close:d.c[i]})));
+  if (volOn && d.v) {   // 成交量柱：画在主图下方约 20% 的位置（单独的纵轴，不显示刻度），K 线往上让出这块地方
+    lwChart.addSeries(L.HistogramSeries, {priceScaleId:"vol", priceFormat:{type:"volume"}, priceLineVisible:false, lastValueVisible:false}, 0)
+      .setData(T.map((t, i) => ({time:t, value:d.v[i] || 0, color: d.c[i] >= d.o[i] ? "rgba(8,153,129,.45)" : "rgba(242,54,69,.45)"})));
+    lwChart.priceScale("vol").applyOptions({scaleMargins:{top:0.8, bottom:0}, visible:false});
+    candles.priceScale().applyOptions({scaleMargins:{top:0.08, bottom:0.24}});
+  }
   (d.lines || []).forEach(x => candles.createPriceLine({price:x.p, color:x.c, lineWidth:1, lineStyle:2, axisLabelVisible:true, title:x.t}));
   const m3 = smaA(d.c,3), m6 = smaA(d.c,6), m12 = smaA(d.c,12), m24 = smaA(d.c,24);
   const bbi = d.c.map((_, i) => m24[i] == null ? null : (m3[i] + m6[i] + m12[i] + m24[i]) / 4);
