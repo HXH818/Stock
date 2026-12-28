@@ -387,7 +387,7 @@
     <div class="view" id="v-bbi">
       <div class="bchead"><b id="bcT"></b><span id="bcTF"></span><span id="bcInfo"></span><a id="bcTV">TradingView →</a></div>
       <div id="bc"></div>
-      <div class="bclegend"><span id="bcLegBBI">BBI：<span style="color:#089981">━ 偏多</span> <span style="color:#f23645">━ 偏空</span>　<span style="color:#111">━ EMA5</span>　</span><span style="color:#2962ff">━ DIF</span>　<span style="color:#e91e63">━ DEA</span>　MACD(12,26,9)　<span style="color:#089981">↑ 底背离</span>　<span style="color:#f23645">↓ 顶背离</span>（虚线连两个低点 / 高点）</div>
+      <div class="bclegend"><span id="bcLegBBI">BBI：<span style="color:#089981">━ 偏多</span> <span style="color:#f23645">━ 偏空</span>　<span style="color:#111">━ EMA5</span>　</span><span id="bcLegVol" style="color:#1e90ff;display:none">━ 成交量20日均线　</span><span style="color:#2962ff">━ DIF</span>　<span style="color:#e91e63">━ DEA</span>　MACD(12,26,9)　<span style="color:#089981">↑ 底背离</span>　<span style="color:#f23645">↓ 顶背离</span>（虚线连两个低点 / 高点）</div>
     </div>
     <div class="view" id="v-stock">
       <div id="chart"></div>
@@ -1054,6 +1054,9 @@ function drawBBI(d){
   if (volOn && d.v) {   // 成交量柱：画在主图下方约 20% 的位置（单独的纵轴，不显示刻度），K 线往上让出这块地方
     lwChart.addSeries(L.HistogramSeries, {priceScaleId:"vol", priceFormat:{type:"volume"}, priceLineVisible:false, lastValueVisible:false}, 0)
       .setData(T.map((t, i) => ({time:t, value:d.v[i] || 0, color: d.c[i] >= d.o[i] ? "rgba(8,153,129,.45)" : "rgba(242,54,69,.45)"})));
+    const va = d.v.map((_, i) => i < 19 ? null : d.v.slice(i - 19, i + 1).reduce((a, b) => a + (b || 0), 0) / 20);   // 成交量 20 日（20 根）均线
+    lwChart.addSeries(L.LineSeries, {priceScaleId:"vol", color:"#1e90ff", lineWidth:1, priceLineVisible:false, lastValueVisible:false, crosshairMarkerVisible:false}, 0)
+      .setData(T.map((t, i) => va[i] == null ? {time:t} : {time:t, value:va[i]}));
     lwChart.priceScale("vol").applyOptions({scaleMargins:{top:0.8, bottom:0}, visible:false});
     candles.priceScale().applyOptions({scaleMargins:{top:0.08, bottom:0.24}});
   }
@@ -1117,6 +1120,7 @@ function drawBBI(d){
   };
   $("bcT").textContent = d.t;
   $("bcLegBBI").style.display = d.nobbi ? "none" : "";
+  $("bcLegVol").style.display = volOn && d.v ? "" : "none";
   info(n - 1);
   const idx = new Map(T.map((t, i) => [typeof t === "number" ? t : String(t), i]));
   lwChart.subscribeCrosshairMove(p => {
