@@ -92,35 +92,42 @@ def parse(txt, url):
     plan = (doc.findtext("aff10b5One") or "").strip().lower() in ("1", "true")
     hold = {}                                               # 每种持有方式交易后的持股（用来算原有持股）
     sh = value = 0; date = None; ind = set(); refs = set()
+    buy_days = set()
+    sold = {}                                               # 同一份申报里每天卖出（代码 S）的股数：用来识别"同日自买自卖"的账户重组
     for x in doc.findall("nonDerivativeTable/*"):
         key = (val(x, "securityTitle"), val(x, "ownershipNature/directOrIndirectOwnership"), val(x, "ownershipNature/natureOfOwnership"))
         after = fnum(val(x, "postTransactionAmounts/sharesOwnedFollowingTransaction"))
         if after is not None: hold[key] = after
         if x.tag != "nonDerivativeTransaction": continue
-        if (x.findtext("transactionCoding/transactionCode") or "").strip() != "P": continue
+        code = (x.findtext("transactionCoding/transactionCode") or "").strip()
+        if code == "S" and val(x, "transactionAmounts/transactionAcquiredDisposedCode") == "D":
+            d = (val(x, "transactionDate") or "")[:10]; sold[d] = sold.get(d, 0) + (fnum(val(x, "transactionAmounts/transactionShares")) or 0)
+            continue
+        if code != "P": continue
         if val(x, "transactionAmounts/transactionAcquiredDisposedCode") != "A": continue
         n, px = fnum(val(x, "transactionAmounts/transactionShares")), fnum(val(x, "transactionAmounts/transactionPricePerShare"))
         if not n or not px: continue
         sh += n; value += n * px
         refs |= {f.get("id") for f in x.iter("footnoteId")}
-        d = val(x, "transactionDate"); date = max(date or d, d)
+        d = val(x, "transactionDate"); date = max(date or d, d); buy_days.add(d[:10])
         if key[1] == "I": ind.add(key[2] or "间接")
     if not sh: return None
     fn = {f.get("id"): " ".join(f.itertext()) for f in doc.findall("footnotes/footnote")}
     offer = any(OFFER_RE.search(fn.get(i) or "") for i in refs)
     private = any(PRIVATE_RE.search(fn.get(i) or "") for i in refs)
+    swap = sum(sold.get(d, 0) for d in buy_days) >= 0.9 * sh   # 买入的那几天又卖出了 ≥ 90% 的股数：账户之间腾挪（如家族信托互转），不是真增持
     total = sum(hold.values())
     before = total - sh
     return {"t": t, "icik": icik, "date": date[:10], "who": who.title(), "pos": position(rel), "shares": int(sh), "price": round(value / sh, 2),
             "value": round(value), "pct": round(sh / before, 4) if before > 0 else None, "new": before <= 0,
-            "indirect": sorted(ind), "plan": plan, "offer": offer, "private": private, "url": url}
+            "indirect": sorted(ind), "plan": plan, "offer": offer, "private": private, "swap": swap, "url": url}
 
 def flags_of(url):
-    """以前缓存的申报没有"增发认购 / 私下转让"标记：按网址重新下载这一份，只看脚注"""
+    """以前缓存的申报没有"增发认购 / 私下转让 / 同日自买自卖"标记：按网址重新下载这一份再判断"""
     m = re.search(r"/data/\d+/(\d{10})(\d{2})(\d{6})/$", url or "")
     if not m: return None
     r = parse(get(url + "-".join(m.groups()) + ".txt") or "", "")
-    return {"offer": bool(r and r.get("offer")), "private": bool(r and r.get("private"))}
+    return {"offer": bool(r and r.get("offer")), "private": bool(r and r.get("private")), "swap": bool(r and r.get("swap"))}
 
 LIVE_URL = "https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=4&company=&dateb=&owner=include&count=100&output=atom&start={}"
 
@@ -339,7 +346,7 @@ def main():
         return {**top, "shares": sh, "value": val, "price": round(val / sh, 2) if sh else top["price"],
                 "pct": (sh / (hold - sh)) if hold and hold > sh else None, "new": bool(hold) and hold == sh,
                 "indirect": sorted({x for r in rs for x in r["indirect"]}), "plan": any(r["plan"] for r in rs),
-                **{k: (any(r.get(k) for r in rs) if all(k in r for r in rs) else top.get(k)) for k in ("offer", "private")},
+                **{k: (any(r.get(k) for r in rs) if all(k in r for r in rs) else top.get(k)) for k in ("offer", "private", "swap")},
                 "filed": max(r.get("filed") or "" for r in rs), "merged": len(rs)}
     mine = [m for m in (one(rs) for rs in sd.values()) if m["value"] >= MIN_CLUSTER_VALUE]
     people = {}                                              # 每家公司 90 天内买入的内部人
@@ -367,21 +374,21 @@ def main():
     # 每一笔买入单独列（不再把同一人的多次买入合并）；买后总持股 = 这份申报里各个账户（直接 + 间接）买后持股之和
     for r in big:
         r["hold"] = None if r.get("group") else (round(r["shares"] / r["pct"] + r["shares"]) if r.get("pct") else (r["shares"] if r.get("new") else None))
-    # 只留"内部人在公开市场自己主动买"的：认购增发、私下协议转让、10b5-1 计划内的买入都不列，也不算进"N人买"
+    # 只留"内部人在公开市场自己主动买"的：认购增发、私下协议转让、10b5-1 计划内的买入、同日自买自卖（账户重组）都不列，也不算进"N人买"
     #   增发 / 私下转让看申报脚注：新申报解析时就有；以前缓存的按网址补查一次（结果存 insider_flags.json，每次最多补 40 份）
     fc, n_chk = load("insider_flags.json", {}), 0
     old_offer = load("insider_offer.json", {})              # 之前只查过"增发"的结果，查出是增发的直接用
     for r in sorted(big, key=lambda r: r["date"], reverse=True):   # 先查最近的（页面最先看到的）
-        if r.get("group") or (r.get("offer") is not None and r.get("private") is not None): continue   # 两个标记都已知（None = 还没查过）
-        if r["url"] in fc: r.update(fc[r["url"]]); continue
-        if old_offer.get(r["url"]): r.update(offer=True, private=False); continue
+        if r.get("group") or all(r.get(k) is not None for k in ("offer", "private", "swap")): continue   # 三个标记都已知（None = 还没查过）
+        if "swap" in fc.get(r["url"], {}): r.update(fc[r["url"]]); continue   # 以前缓存的没有 swap：重新查一次
+        if old_offer.get(r["url"]): r.update(offer=True, private=False, swap=False); continue
         if n_chk >= 40 or time.time() - t0 > TIME_LIMIT: continue
         try:
             fc[r["url"]] = f = flags_of(r["url"]); r.update(f); n_chk += 1
         except Exception as e:
             print("脚注补查失败:", r["url"], type(e).__name__)
     with open("insider_flags.json", "w", encoding="utf-8") as f: json.dump(fc, f)
-    big = [r for r in big if not (r.get("offer") or r.get("private") or r.get("plan"))]
+    big = [r for r in big if not (r.get("offer") or r.get("private") or r.get("plan") or r.get("swap"))]
     people = {}                                              # 集体：不同内部人主动买入（统一购买不算）
     for r in big:
         if not r.get("group"): people.setdefault(r["t"], set()).add(r["who"])
