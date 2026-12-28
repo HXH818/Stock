@@ -214,8 +214,10 @@ def main():
     for r in rows:
         t = r["ticker"]
         k = pd.DataFrame({"o": px["Open"][t], "h": px["High"][t], "l": px["Low"][t], "c": close[t]}).dropna().tail(252)
+        vol = px["Volume"][t].reindex(k.index).fillna(0) if "Volume" in px else None   # 成交量（网页 K 线下方可选显示）
         save(f"charts/{t}.json", {"t": t, "name": r["name"], "d": [x.strftime("%Y-%m-%d") for x in k.index],
-                                  **{c: [round(float(v), 2) for v in k[c]] for c in "ohlc"}})
+                                  **{c: [round(float(v), 2) for v in k[c]] for c in "ohlc"},
+                                  **({"v": [int(v) for v in vol]} if vol is not None and vol.sum() > 0 else {})})
 
     n_above = sum(1 for v in tech.values() if v["bull"])
     out = {"run_date": today, "final": final, "asof": close.index[-1].strftime("%Y-%m-%d"),
