@@ -247,7 +247,12 @@ def main():
                 qk = (d.year, (d.month - 1) // 3 + 1)
                 if qk not in qidx:
                     r = S.get(f"https://www.sec.gov/Archives/edgar/full-index/{qk[0]}/QTR{qk[1]}/form.idx", timeout=120)
-                    qidx[qk] = [l for l in r.text.splitlines() if l.startswith("4 ")] if r.ok else []
+                    lines = r.text.splitlines() if r.ok else []
+                    qidx[qk] = [l for l in lines if l.startswith("4 ")]
+                    for l in lines:                          # 季度总目录里的季报 / 年报也记下（每日目录读不到时 reports.json 一直是空的）
+                        if l.startswith(("10-Q ", "10-K ")):
+                            q = l.split()
+                            if len(q) >= 4 and q[-3] in cik: reports[cik[q[-3]]] = max(reports.get(cik[q[-3]], ""), q[-2])
                     print(f"SEC 季度总目录 {qk[0]} Q{qk[1]}：{'读到 %d 份 Form 4' % len(qidx[qk]) if r.ok else '失败 %d' % r.status_code}")
                 day = [l for l in qidx[qk] if l.split()[-2:-1] == [key]]
                 if day: idx = "\n".join(day)
