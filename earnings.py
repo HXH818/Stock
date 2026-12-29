@@ -56,6 +56,26 @@ def sp1000(today):
         with open("sp1000.json", "w", encoding="utf-8") as f: json.dump(out, f, ensure_ascii=False)
     return out
 
+def ndx100(today):
+    """纳斯达克 100 成分股：从维基百科读，每天读一次，存 ndx100.json；读取失败或数量不对，用上一次的名单"""
+    old = load("ndx100.json", {})
+    if old.get("date") == today and old.get("members"): return old
+    try:
+        html = requests.get("https://en.wikipedia.org/wiki/Nasdaq-100", headers={"User-Agent": "Mozilla/5.0"}, timeout=30).text
+        for t in pd.read_html(io.StringIO(html)):
+            col = {str(c).strip().lower(): c for c in t.columns}
+            sym = col.get("ticker") or col.get("symbol")
+            if sym is None: continue
+            ms = sorted({str(x).strip().upper().replace(".", "-") for x in t[sym]})
+            if 95 <= len(ms) <= 106:
+                out = {"date": today, "members": ms}
+                with open("ndx100.json", "w", encoding="utf-8") as f: json.dump(out, f)
+                return out
+        raise ValueError("没找到成分股表，或数量不对")
+    except Exception as e:
+        print("纳指100：维基百科读取失败，改用上一次的名单:", e)
+        return old
+
 def tracked():
     try:
         with open("tracked.txt", encoding="utf-8") as f:

@@ -9,7 +9,7 @@ import time
 import pandas as pd
 import requests
 import yfinance as yf
-from earnings import load, TZ
+from earnings import load, ndx100, TZ
 
 TOP = 20
 SECTOR_ETF = {"Information Technology": "XLK", "Health Care": "XLV", "Financials": "XLF", "Consumer Discretionary": "XLY",
@@ -103,7 +103,7 @@ class Sec:
         return out[:3]
 
 def index_changes(today):
-    """标普 500/400/600 名单每天对比一次：有股票加入、剔除或换档就记下来（保留 10 天）"""
+    """标普 500/400/600、纳斯达克 100 名单每天对比一次：有股票加入、剔除或换档就记下来（保留 10 天）"""
     now = {x["ticker"]: "500" for x in load("sp500.json", [])}
     for k, xs in load("sp1000.json", {}).items():
         if k != "date":
@@ -114,9 +114,15 @@ def index_changes(today):
         for t in set(old) | set(now):
             if old.get(t) != now.get(t):
                 ch[t] = {"date": today, "from": old.get(t), "to": now.get(t)}
+    nd, nd_old, nch = set(ndx100(today).get("members") or []), set(st.get("ndx") or []), st.get("ndx_changes") or {}
+    if nd_old and nd and st.get("date") != today and len(nd) > 0.9 * len(nd_old):
+        for t in nd - nd_old: nch[t] = {"date": today, "in": True}
+        for t in nd_old - nd: nch[t] = {"date": today, "in": False}
     cut = (pd.Timestamp(today) - pd.Timedelta(days=10)).strftime("%Y-%m-%d")
     ch = {t: v for t, v in ch.items() if v["date"] >= cut}
-    if now: save("index_members.json", {"date": today, "members": now, "changes": ch})
+    nch = {t: v for t, v in nch.items() if v["date"] >= cut}
+    if now: save("index_members.json", {"date": today, "members": now, "changes": ch, "ndx": sorted(nd or nd_old), "ndx_changes": nch})
+    for t, v in nch.items(): ch.setdefault(t, {})["ndx"] = v["in"]   # 合在一起返回：标普的 from/to + 纳指的 ndx（True 加入 / False 移出）
     return ch
 
 def others(today, since_day):
@@ -165,8 +171,10 @@ def annotate(rows, today, prev_day, past=False, sec=None):
                 w["tags"].append(f"{SECTOR_CN[s]}股多只放量（{len(by_sector[s])}）")
         if t in chg:
             c = chg[t]
-            w["tags"].append(f"加入标普{c['to']}" if c["to"] and not c["from"] else f"移出标普{c['from']}" if not c["to"]
-                             else f"标普{c['from']}→{c['to']}")
+            if c.get("date"):                                # 标普 500/400/600 的变动
+                w["tags"].append(f"加入标普{c['to']}" if c["to"] and not c["from"] else f"移出标普{c['from']}" if not c["to"]
+                                 else f"标普{c['from']}→{c['to']}")
+            if "ndx" in c: w["tags"].append("加入纳指100" if c["ndx"] else "移出纳指100")
         if t in ins: w["tags"].append(f"内部人买入 {len(ins[t])}")
         if t in uoa: w["tags"].append("期权异动")
         out[t] = w
