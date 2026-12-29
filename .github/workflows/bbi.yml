@@ -27,6 +27,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: main          # 取运行开始时最新的 main（默认是触发那一刻的版本：排队等前一次跑完的运行会拿到旧数据，把前一次的结果覆盖掉）
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"

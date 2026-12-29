@@ -36,6 +36,7 @@ jobs:
         if: env.HAS_TOKEN == 'true'
         with:
           fetch-depth: 0       # 要完整历史
+          ref: main            # 取开始运行时最新的 main（排队等 bbi 跑完时，默认会拿到触发那一刻的旧版本）
           token: ${{ secrets.CLEAN_TOKEN }}
       - name: 删掉上上个月及更早的记录
         if: env.HAS_TOKEN == 'true'
