@@ -1810,7 +1810,7 @@ async function checkHealth(){
   if (!s || !s.run) return;
   const msg = [], et = new Date(new Date().toLocaleString("en-US", {timeZone: "America/New_York"}));
   const hrs = (et - new Date(s.run.replace(" ", "T"))) / 36e5, wk = et.getDay();
-  if (hrs > 3 && wk !== 6 && !(wk === 0 && et.getHours() < 18)) msg.push(`后台已经 ${Math.floor(hrs)} 小时没有运行（上次 ${s.run.slice(5)}），所有页面都是旧数据，请检查 cron-job.org 和 GitHub Actions`);
+  if (hrs > 1.5 && wk !== 6 && !(wk === 0 && et.getHours() < 18)) msg.push(`后台已经 ${Math.floor(hrs)} 小时没有运行（上次 ${s.run.slice(5)}），所有页面都是旧数据，请检查 cron-job.org 和 GitHub Actions`);
   for (const [n, m] of Object.entries(s.mods || {}))
     if ((m.fails || 0) >= 2) msg.push(`${n}：连续失败 ${m.fails} 次（${m.err || "未知错误"}），上次成功 ${m.ok ? m.ok.slice(5) : "无"}，这部分显示的是旧数据`);
   $("health").innerHTML = msg.map(x => "⚠ " + x).join("<br>");

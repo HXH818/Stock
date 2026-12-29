@@ -1,7 +1,7 @@
 # 成交量异常：今天的股票成交量是平时（前 20 个交易日平均）的几倍
 #   范围 = 和内部交易一样：优质 + 龙头 + 成长 + 标普500 + 标普400 + 标普600 + 中大盘（其他市值 ≥ 20 亿的美国公司）+ 持仓/关注
 #   数据：雅虎日线（最近一年，52 周位置要用），分批下载；今天那根日线的成交量就是开盘到现在的累计
-#   每个工作日只扫两次：开盘 9:50 后第一次运行（看早盘特别异常的），收盘 16:20 后第一次运行（全天的量）
+#   每个工作日只扫两次：开盘 10:00 后第一次运行（看早盘特别异常的），收盘 16:20 后第一次运行（全天的量）
 import json
 import os
 import re
@@ -105,7 +105,7 @@ def main():
     today, hm = now.strftime("%Y-%m-%d"), now.hour * 60 + now.minute
     prev = load("vol.json", {})
     done = prev.get("scan", "") if prev.get("ver") == VER and prev.get("date") == today else ""
-    slot = "" if now.weekday() >= 5 else "close" if hm >= 16 * 60 + 20 else "open" if hm >= 9 * 60 + 50 else ""
+    slot = "" if now.weekday() >= 5 else "close" if hm >= 16 * 60 + 20 else "open" if hm >= 10 * 60 else ""   # 开盘扫描从 10:00 起（备用定时有时 9:5x 就跑，量太少）
     if prev.get("ver") == VER and (not slot or done == slot or (slot == "open" and done == "close")):
         print("成交量异常：这次不需要更新"); return
     cats, names = universe(today)
@@ -149,6 +149,7 @@ def main():
     if slot and last_day == today:
         try:
             import why
+            why.index_changes(today)                         # 每天记一次标普名单（没有放量也要记，第二天才能比较）
             if rows: wc[today] = why.annotate(rows, today, max(days[0]["date"], "") if days else "")
         except Exception as e:
             print("放量原因失败:", type(e).__name__, e)
