@@ -249,7 +249,7 @@
         <select id="insDays" onchange="loadIns()" style="font-size:12px;margin-left:16px"><option value="30">最近 30 天</option><option value="90">最近 90 天</option></select>
         <label style="font-size:12px;font-weight:400;color:#666;margin-left:12px;cursor:pointer"><input type="checkbox" id="insInst" onchange="loadIns()" title="勾选后也显示大股东（只是持股 ≥10%、不是高管或董事，多半是纯财务投资的机构）的买入"> 大股东</label></h2>
       <div id="insBody"><p class="note">加载中…</p></div>
-      <p class="note" style="line-height:1.9">扫描范围：1750 家（标普500 + 市值 ≥ 20 亿美元美国公司 + 持仓/关注）<br>
+      <p class="note" style="line-height:1.9">扫描范围：标普1500（标普500 + 标普400 + 标普600）+ 其他市值 ≥ 20 亿美元的美国公司 + 持仓/关注<br>
         数据来源：SEC Form 4，内部人买卖后 2 个工作日内申报，点日期打开原文<br>
         更新时间：工作日 12:30、17:30、22:30 各查一次最新申报，每天 6:00 按 SEC 前一天的完整目录补全<br>
         列出条件：内部人在公开市场自己买入，金额 ≥ 100 万美元；或 ≥ 10 万美元且占原持股 ≥ 10%；或 90 天内 ≥ 3 人买入<br>
@@ -275,7 +275,7 @@
     <div class="view" id="v-vol">
       <h2 class="hh" style="margin:0 4px 2px"><small id="volUpd" style="margin-left:0;color:#111"></small></h2>
       <div id="volBody"><p class="note">加载中…</p></div>
-      <p class="note" style="line-height:1.9">扫描范围：1750 家（标普500 + 市值 ≥ 20 亿美元美国公司 + 持仓/关注）<br>
+      <p class="note" style="line-height:1.9">扫描范围：标普1500（标普500 + 标普400 + 标普600）+ 其他市值 ≥ 20 亿美元的美国公司 + 持仓/关注<br>
         放量倍数：成交量 ÷ 前 20 个交易日平均每天的成交量 ｜ 两次扫描都要求平时每天成交额 ≥ 500 万美元<br>
         开盘扫描：倍数 ≥ 0.75，且现价比昨收涨跌 ≥ 2.5%<br>
         收盘扫描：倍数 ≥ 2.5，且当天成交额 ≥ 2000 万美元 ｜ 下面另列之前 5 个交易日（全天的量）<br>

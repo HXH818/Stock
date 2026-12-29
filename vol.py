@@ -1,5 +1,5 @@
 # 成交量异常：今天的股票成交量是平时（前 20 个交易日平均）的几倍
-#   范围 = 和内部交易一样：优质 + 龙头 + 成长 + 标普500 + 中大盘（市值 ≥ 20 亿的美国公司）+ 持仓/关注
+#   范围 = 和内部交易一样：优质 + 龙头 + 成长 + 标普500 + 标普400 + 标普600 + 中大盘（其他市值 ≥ 20 亿的美国公司）+ 持仓/关注
 #   数据：雅虎日线（最近一年，52 周位置要用），分批下载；今天那根日线的成交量就是开盘到现在的累计
 #   每个工作日只扫两次：开盘 9:50 后第一次运行（看早盘特别异常的），收盘 16:20 后第一次运行（全天的量）
 import json
@@ -8,7 +8,7 @@ import re
 import pandas as pd
 import requests
 import yfinance as yf
-from earnings import load, tracked, growth_list, us_list, BIG, TZ
+from earnings import load, tracked, growth_list, us_list, sp1000, BIG, TZ
 
 MIN_MID = 2e9            # 中大盘：市值下限 20 亿美元
 X_MIN = 2.5              # 成交量 ≥ 平时 2.5 倍才列出
@@ -31,6 +31,10 @@ def universe(today):
         cats.setdefault(t, []).append("成长"); names[t] = m.get("name", t)
     for t in sp:
         if t not in cats: cats[t] = ["标普500"]
+    for k, ms in sp1000(today).items():          # 标普 400 / 600（中盘、小盘）
+        if k == "date": continue
+        for m in ms:
+            if m["ticker"] not in cats: cats[m["ticker"]] = ["标普" + k]; names.setdefault(m["ticker"], m.get("name") or m["ticker"])
     for t in set(us_list(sp, MIN_MID)) - set(cats): cats[t] = ["中大盘"]
     for t in tracked(): cats.setdefault(t, []).append("持仓/关注")
     return cats, names

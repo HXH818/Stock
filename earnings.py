@@ -7,6 +7,7 @@
 #     成长：不在标普 500 里、但市值 > 100 亿的美国公司，且营收在增长（季度同比 > 5%，财年同比 > 0%）
 #           名单来自 SEC 申报的股数 × 雅虎收盘价（见 us_caps）；只用于财报前瞻，智能选股不受影响
 #   数据：雅虎财经的财报日期、盘前/盘后、EPS 和营收预期
+import io
 import json
 import os
 import requests
@@ -27,6 +28,33 @@ def load(path, default):
     try:
         with open(path, encoding="utf-8") as f: return json.load(f)
     except Exception: return default
+
+def sp1000(today):
+    """标普 400（中盘）+ 标普 600（小盘）成分股：从维基百科读，每天读一次，存 sp1000.json；读取失败或数量不对，用上一次的名单"""
+    old = load("sp1000.json", {})
+    if old.get("date") == today and old.get("400") and old.get("600"): return old
+    out = {"date": today}
+    for n, lo, hi in (("400", 390, 410), ("600", 590, 615)):
+        try:
+            html = requests.get(f"https://en.wikipedia.org/wiki/List_of_S%26P_{n}_companies",
+                                headers={"User-Agent": "Mozilla/5.0"}, timeout=30).text
+            for t in pd.read_html(io.StringIO(html)):
+                col = {str(c).strip().lower(): c for c in t.columns}
+                sym = col.get("symbol") or col.get("ticker symbol") or col.get("ticker")
+                if sym is None: continue
+                nm, sec = col.get("security") or col.get("company"), col.get("gics sector")
+                rows = [{"ticker": str(r[sym]).strip().upper().replace(".", "-"),
+                         "name": str(r[nm]) if nm is not None else "", "sector": str(r[sec]) if sec is not None else ""}
+                        for _, r in t.iterrows()]
+                if lo <= len(rows) <= hi: out[n] = rows; break
+            else:
+                raise ValueError("没找到成分股表，或数量不对")
+        except Exception as e:
+            print(f"标普{n}：维基百科读取失败，改用上一次的名单:", e)
+            out[n] = old.get(n, [])
+    if out["400"] or out["600"]:
+        with open("sp1000.json", "w", encoding="utf-8") as f: json.dump(out, f, ensure_ascii=False)
+    return out
 
 def tracked():
     try:

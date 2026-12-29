@@ -2,8 +2,8 @@
 #   数据：美国证监会 SEC 官网（EDGAR）的 Form 4 原始申报。内部人交易后 2 个工作日内必须申报
 #   做法：每天读 SEC 当天的申报目录，挑出好公司的 Form 4，逐份下载解析；结果缓存在 insider_cache.json，
 #         以后每天只下载新的申报（第一次要补 90 天，约十几分钟）
-#   范围：优质 + 龙头 + 成长 + 标普500（其余成分股） + 中大盘（市值 ≥ 20 亿的其他美国公司） + 你的全部持仓/关注（不限市值）
-#     中大盘质量参差，只列 ≥ 100 万美元的买入，或 90 天内 ≥ 3 位内部人买入的公司
+#   范围：优质 + 龙头 + 成长 + 标普500（其余成分股） + 标普400 + 标普600 + 中大盘（市值 ≥ 20 亿的其他美国公司） + 你的全部持仓/关注（不限市值）
+#     中大盘、标普400/600 质量参差，只列 ≥ 100 万美元的买入，或 90 天内 ≥ 3 位内部人买入的公司
 #   只算交易代码 P（公开市场或私下认购买入）；期权行权、股票奖励、赠与都不算
 #   大额：金额 ≥ 100 万美元，或者金额 ≥ 10 万美元且占他原有持股 ≥ 10%（或者新建仓）
 #   集体：同一家公司 90 天内 ≥ 2 位内部人买入（每笔 ≥ 5 万美元）
@@ -17,7 +17,7 @@ import pandas as pd
 from pandas.tseries.holiday import USFederalHolidayCalendar
 import requests
 import yfinance as yf
-from earnings import load, tracked, growth_list, us_list, BIG, TZ
+from earnings import load, tracked, growth_list, us_list, sp1000, BIG, TZ
 
 VER = 17                                                      # 输出格式版本：改了就重新生成 insider.json
 CACHE_VER = 2                                                # 缓存版本：改了才重新下载 90 天的申报
@@ -186,6 +186,10 @@ def main():
         cats.setdefault(t, []).append("成长"); names[t] = m
     for t in sp:
         if t not in cats: cats[t] = ["标普500"]
+    for k, ms in sp1000(today).items():          # 标普 400 / 600（中盘、小盘）
+        if k == "date": continue
+        for m in ms:
+            if m["ticker"] not in cats: cats[m["ticker"]] = ["标普" + k]; names.setdefault(m["ticker"], {"name": m.get("name") or m["ticker"], "sector": m.get("sector", "")})
     mid = set(us_list(sp, MIN_MID)) - set(cats)
     for t in mid: cats[t] = ["中大盘"]
     for t in tracked(): cats.setdefault(t, []).append("持仓/关注")
@@ -351,7 +355,7 @@ def main():
     mine = [m for m in (one(rs) for rs in sd.values()) if m["value"] >= MIN_CLUSTER_VALUE]
     people = {}                                              # 每家公司 90 天内买入的内部人
     for r in mine: people.setdefault(r["t"], set()).add(r["who"])
-    midonly = lambda t: cats[t] == ["中大盘"]                  # 中大盘：只看 ≥ 100 万美元或 ≥ 3 人买入
+    midonly = lambda t: cats[t] in (["中大盘"], ["标普400"], ["标普600"])   # 中大盘、标普400/600：只看 ≥ 100 万美元或 ≥ 3 人买入
     big = [dict(r) for r in mine if len(people[r["t"]]) >= 3 or r["value"] >= MIN_VALUE or
            (not midonly(r["t"]) and r["value"] >= MIN_PCT_VALUE and (r["new"] or (r["pct"] or 0) >= MIN_PCT))]
     uniq = {}                                                # 同一笔买入由几个关联大股东主体分别申报（如家族信托 + 控股公司）：只留一条
