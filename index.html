@@ -279,7 +279,7 @@
         放量倍数：成交量 ÷ 前 20 个交易日平均每天的成交量 ｜ 两次扫描都要求平时每天成交额 ≥ 500 万美元<br>
         开盘扫描：倍数 ≥ 0.75，且现价比昨收涨跌 ≥ 2.5%<br>
         收盘扫描：倍数 ≥ 2.5，且当天成交额 ≥ 2000 万美元 ｜ 下面另列之前 5 个交易日（全天的量）<br>
-        原因线索：代码右上角标"资讯"的点开看详情；成交额最大的 20 只自动查资讯（新闻）、SEC 8-K 公告、分析师评级、板块联动、指数调整、内部人买入和期权异动，只是线索、不是结论<br>
+        原因线索：最后一列"资讯"点开看详情；成交额最大的 20 只自动查资讯（新闻）、SEC 8-K 公告、分析师评级、板块联动、指数调整、内部人买入和期权异动，只是线索、不是结论<br>
         更新时间：交易日 10:00 开盘扫描一次、16:30 收盘扫描一次，中间不更新<br>
         免责声明：仅为个人观点，不构成投资建议</p>
     </div>
@@ -814,8 +814,15 @@ function rng52(px, hi, lo){
 // 放量原因线索（why.py 生成）：有线索的股票，代码右上角标"资讯"，点开才显示下面的详情行（只是线索，不是结论）
 const esc = x => String(x || "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]);
 const whyHas = w => w && ((w.tags || []).length || (w.news || []).length || (w.sec || []).length || (w.rate || []).length);
-const whySup = w => whyHas(w) ? `<sup style="margin-left:2px;color:#2962ff;font-weight:600;cursor:pointer" title="点开看放量原因线索"
-  onclick="event.stopPropagation();const d=this.closest('tr').nextElementSibling;d.hidden=!d.hidden">资讯</sup>` : "";
+// 资讯列：最多 2 个简短标签（蓝字，点击展开下面的详情行）；没有线索显示灰色 —
+const whyShort = t => t.replace(/^新闻 (\d+) 条$/, "资讯$1").replace(/^8-K：(.+)$/, (m, x) => { const y = x.split("、")[0]; return y === "公告" ? "8-K公告" : y + "公告"; }).replace(/^评级上调 (\d+)$/, "评级↑$1")
+  .replace(/^评级下调 (\d+)$/, "评级↓$1").replace(/^目标价调整 \d+$/, "目标价").replace(/^.+板块(同涨|同跌).*$/, "板块$1").replace(/^.+股多只放量.*$/, "板块多只")
+  .replace(/^加入标普/, "入标普").replace(/^移出标普/, "出标普").replace(/^内部人买入 (\d+)$/, "内部人买$1");
+const whyCell = w => {
+  if (!whyHas(w)) return '<span style="color:#bbb">—</span>';
+  const t = (w.tags || []).map(whyShort), txt = t.length ? t.slice(0, 2).join(" · ") + (t.length > 2 ? " 等" : "") : "详情";
+  return `<a style="cursor:pointer;color:#2962ff" title="${esc((w.tags || []).join("；"))}（点击展开详情）" onclick="const d=this.closest('tr').nextElementSibling;d.hidden=!d.hidden">${esc(txt)}</a>`;
+};
 function whyRow(w){
   if (!whyHas(w)) return "";
   const chip = t => `<span style="display:inline-block;margin:0 6px 2px 0;padding:0 6px;border-radius:4px;background:#eef3ff;color:#2962ff">${esc(t.replace(/^新闻/, "资讯"))}</span>`;
@@ -824,7 +831,7 @@ function whyRow(w){
     ...(w.news || []).map(n => `<div>📰 <a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a> <span style="color:#999">${esc(n.src)} · ${tm(n.ts)}</span></div>`),
     ...(w.sec || []).map(f => `<div>📄 <a href="${esc(f.url)}" target="_blank" rel="noopener">8-K（${f.date.slice(5)}）${esc((f.items || []).join("、") || "公告")}</a></div>`),
     ...(w.rate || []).map(x => `<div>🏦 ${x.date.slice(5)} ${esc(x.firm)}：${{up: "上调", down: "下调", init: "首次覆盖", main: "维持", reit: "重申"}[x.act] || esc(x.act)} ${esc(x.to)}${x.pt ? ` · 目标价 $${x.pt}` : ""}</div>`)].join("");
-  return `<tr class="whyr" hidden><td colspan="10" style="text-align:left;padding:4px 10px 8px;font-size:12px;line-height:1.8;background:#fafbff">${(w.tags || []).map(chip).join("")}${det}</td></tr>`;
+  return `<tr class="whyr" hidden><td colspan="11" style="text-align:left;padding:4px 10px 8px;font-size:12px;line-height:1.8;background:#fafbff">${(w.tags || []).map(chip).join("")}${det}</td></tr>`;
 }
 async function loadVol(){
   const d = await fetch("vol.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).catch(() => null);
@@ -836,18 +843,18 @@ async function loadVol(){
   const hist = [...(old && !d.closed ? [{date: d.date, rows: d.rows, open: d.intraday}] : []), ...(d.days || [])].slice(0, 5);
   $("volUpd").textContent = d.updated + (pre ? "（今天 10:00 开盘扫描）" : d.closed ? "（今天休市）" : d.intraday ? "（开盘扫描，只有开盘约半小时的量）" : "（收盘扫描，全天的量）") + " ｜ 检查 " + d.n + " 家";
   const big = v => v >= 1e9 ? (v / 1e9).toFixed(2) + "B" : v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e3 ? Math.round(v / 1e3) + "K" : v;
-  const W = [8, 9, 14, 9, 10, 10, 8, 10, 10, 12];
+  const W = [7, 8, 12, 8, 8, 8, 7, 9, 9, 10, 14];
   const list = (rs, c) => rs.length ? rs.slice(0, 12).map(r => `<a onclick="openChart('${r.t}')" style="color:${c}">${r.t}</a>`).join("、") + (rs.length > 12 ? ` 等 ${rs.length} 家` : "") : "无";
   const section = (rs, empty) => {
     const up = rs.filter(r => r.pct > 0), dn = rs.filter(r => r.pct < 0);
     const rows = rs.map(r => { const b = r.bbi, c = r.cats.includes("持仓/关注") && catTag("持仓/关注", r.t) ? "持仓/关注" : r.cats[0];
-      return `<tr><td><a onclick="openChart('${r.t}')" title="${r.name}">${r.t}</a>${whySup(r.why)}</td>
+      return `<tr><td><a onclick="openChart('${r.t}')" title="${r.name}">${r.t}</a></td>
         <td>$${r.last}</td><td>${rng52(r.last, r.hi52, r.lo52)}</td><td class="${r.pct > 0 ? "bull" : r.pct < 0 ? "bear" : ""}">${r.pct > 0 ? "+" : ""}${r.pct}%</td>
         <td>${big(r.vol)}</td><td>${big(r.avg)}</td><td style="font-weight:600">${r.x}倍</td><td>$${big(r.dollar)}</td>
         <td>${b && b.pct != null ? `<span class="${b.bull ? "bull" : "bear"}">${b.bull ? "▲" : "▼"} ${b.pct > 0 ? "+" : ""}${b.pct}%</span>` : "—"}</td>
-        <td>${catTag(c, r.t)}</td></tr>${whyRow(r.why)}`; }).join("");
+        <td>${catTag(c, r.t)}</td><td>${whyCell(r.why)}</td></tr>${whyRow(r.why)}`; }).join("");
     return `<div class="breadth" style="display:grid;grid-template-columns:1fr 1fr"><span>放量上涨：<b>${list(up, "#26a69a")}</b></span><span>放量下跌：<b>${list(dn, "#ef5350")}</b></span></div>` +
-      (rs.length ? `<table class="sc etab earnt" style="table-layout:fixed"><colgroup>${W.map(w => `<col style="width:${w}%">`).join("")}</colgroup><thead><tr><th>代码</th><th>现价</th><th>52周位置</th><th>涨跌%</th><th>成交量</th><th title="前 20 个交易日平均每天的成交量">20日均值</th><th>倍数</th><th>成交额</th><th>日线</th><th>类别</th></tr></thead><tbody>${rows}</tbody></table>`
+      (rs.length ? `<table class="sc etab earnt" style="table-layout:fixed"><colgroup>${W.map(w => `<col style="width:${w}%">`).join("")}</colgroup><thead><tr><th>代码</th><th>现价</th><th>52周位置</th><th>涨跌%</th><th>成交量</th><th title="前 20 个交易日平均每天的成交量">20日均值</th><th>倍数</th><th>成交额</th><th>日线</th><th>类别</th><th title="放量原因线索（点开看详情），只是线索、不是结论">资讯</th></tr></thead><tbody>${rows}</tbody></table>`
         : `<p class="note" style="margin:6px 4px">${empty}</p>`);
   };
   const wk = ds => "周" + "日一二三四五六"[new Date(ds + "T12:00").getDay()];
