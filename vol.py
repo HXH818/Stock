@@ -144,6 +144,21 @@ def main():
         try: log_open(today, now, rows, got)
         except Exception as e: print("开盘扫描日志失败:", type(e).__name__, e)
     days = [{"date": d, "rows": sorted(past[d], key=lambda r: -r["x"])[:200]} for d in sorted(past, reverse=True)[:KEEP]]
+    # 放量原因线索（why.py）：今天扫描时查一次，结果按日期存 vol_why.json，之前几天的表格也带上
+    wc = load("vol_why.json", {})
+    if slot and last_day == today and rows:
+        try:
+            import why
+            wc[today] = why.annotate(rows, today, max(days[0]["date"], "") if days else "")
+        except Exception as e:
+            print("放量原因失败:", type(e).__name__, e)
+    wc = {d: w for d, w in wc.items() if d in {today, *(x["date"] for x in days)}}
+    with open("vol_why.json", "w", encoding="utf-8") as f: json.dump(wc, f, ensure_ascii=False)
+    for r in rows:
+        if r["t"] in wc.get(today, {}): r["why"] = wc[today][r["t"]]
+    for x in days:
+        for r in x["rows"]:
+            if r["t"] in wc.get(x["date"], {}): r["why"] = wc[x["date"]][r["t"]]
     out = {"ver": VER, "updated": now.strftime("%Y-%m-%d %H:%M") + " 美东", "n": got, "intraday": slot == "open",
            "date": today, "scan": slot or done, "closed": last_day != today, "rows": rows[:200], "days": days}
     with open("vol.json", "w", encoding="utf-8") as f: json.dump(out, f, ensure_ascii=False)

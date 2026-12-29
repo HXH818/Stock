@@ -279,6 +279,7 @@
         放量倍数：成交量 ÷ 前 20 个交易日平均每天的成交量 ｜ 两次扫描都要求平时每天成交额 ≥ 500 万美元<br>
         开盘扫描：倍数 ≥ 0.75，且现价比昨收涨跌 ≥ 2.5%<br>
         收盘扫描：倍数 ≥ 2.5，且当天成交额 ≥ 2000 万美元 ｜ 下面另列之前 5 个交易日（全天的量）<br>
+        原因线索：成交额最大的 20 只自动查新闻、SEC 8-K 公告、分析师评级、板块联动、指数调整、内部人买入和期权异动，只是线索、不是结论<br>
         更新时间：交易日 10:00 开盘扫描一次、16:30 收盘扫描一次，中间不更新<br>
         免责声明：仅为个人观点，不构成投资建议</p>
     </div>
@@ -810,6 +811,19 @@ function rng52(px, hi, lo){
 }
 
 /* 成交量异常（vol.json）：今天的成交量是平时的几倍，按倍数从大到小 */
+// 放量原因线索（why.py 生成）：表格下面一行小标签，点"详情"展开新闻 / 8-K / 评级（只是线索，不是结论）
+const esc = x => String(x || "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]);
+function whyRow(w){
+  if (!w) return "";
+  const chip = t => `<span style="display:inline-block;margin:0 6px 2px 0;padding:0 6px;border-radius:4px;background:#eef3ff;color:#2962ff">${esc(t)}</span>`;
+  const tags = (w.tags || []).length ? w.tags.map(chip).join("") : '<span style="color:#999">没找到明显原因（可能是资金面、大宗交易、期权到期或指数调仓）</span>';
+  const tm = ts => new Date(ts * 1000).toLocaleString("zh-CN", {timeZone: "America/New_York", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit"});
+  const det = [
+    ...(w.news || []).map(n => `<div>📰 <a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a> <span style="color:#999">${esc(n.src)} · ${tm(n.ts)}</span></div>`),
+    ...(w.sec || []).map(f => `<div>📄 <a href="${esc(f.url)}" target="_blank" rel="noopener">8-K（${f.date.slice(5)}）${esc((f.items || []).join("、") || "公告")}</a></div>`),
+    ...(w.rate || []).map(x => `<div>🏦 ${x.date.slice(5)} ${esc(x.firm)}：${{up: "上调", down: "下调", init: "首次覆盖", main: "维持", reit: "重申"}[x.act] || esc(x.act)} ${esc(x.to)}${x.pt ? ` · 目标价 $${x.pt}` : ""}</div>`)].join("");
+  return `<tr class="whyr"><td colspan="10" style="text-align:left;padding:2px 8px 6px;font-size:12px;border-top:0">${tags}${det ? `<a style="cursor:pointer;color:#888" onclick="const d=this.nextElementSibling;d.hidden=!d.hidden;this.textContent=d.hidden?'详情 ▸':'收起 ▾'">详情 ▸</a><div hidden style="margin-top:4px;line-height:1.8">${det}</div>` : ""}</td></tr>`;
+}
 async function loadVol(){
   const d = await fetch("vol.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).catch(() => null);
   if (!d) { $("volBody").innerHTML = '<p class="note">还没有数据：下一个交易日盘中后台更新时会自动生成。</p>'; return; }
@@ -827,7 +841,7 @@ async function loadVol(){
         <td>$${r.last}</td><td>${rng52(r.last, r.hi52, r.lo52)}</td><td class="${r.pct > 0 ? "bull" : r.pct < 0 ? "bear" : ""}">${r.pct > 0 ? "+" : ""}${r.pct}%</td>
         <td>${big(r.vol)}</td><td>${big(r.avg)}</td><td style="font-weight:600">${r.x}倍</td><td>$${big(r.dollar)}</td>
         <td>${b && b.pct != null ? `<span class="${b.bull ? "bull" : "bear"}">${b.bull ? "▲" : "▼"} ${b.pct > 0 ? "+" : ""}${b.pct}%</span>` : "—"}</td>
-        <td>${catTag(c, r.t)}</td></tr>`; }).join("");
+        <td>${catTag(c, r.t)}</td></tr>${whyRow(r.why)}`; }).join("");
     return `<div class="breadth" style="display:grid;grid-template-columns:1fr 1fr"><span>放量上涨：<b>${list(up, "#26a69a")}</b></span><span>放量下跌：<b>${list(dn, "#ef5350")}</b></span></div>` +
       (rs.length ? `<table class="sc etab earnt" style="table-layout:fixed"><colgroup>${W.map(w => `<col style="width:${w}%">`).join("")}</colgroup><thead><tr><th>代码</th><th>现价</th><th>52周位置</th><th>涨跌%</th><th>成交量</th><th title="前 20 个交易日平均每天的成交量">20日均值</th><th>倍数</th><th>成交额</th><th>日线</th><th>类别</th></tr></thead><tbody>${rows}</tbody></table>`
         : `<p class="note" style="margin:6px 4px">${empty}</p>`);
