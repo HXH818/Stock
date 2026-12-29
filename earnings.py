@@ -18,7 +18,7 @@ TZ = "America/New_York"
 BIG = ["AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "TSLA", "AVGO", "NFLX", "ORCL", "JPM", "V", "MA",
        "LLY", "UNH", "XOM", "WMT", "COST", "HD", "BAC", "AMD", "CRM", "ADBE", "PLTR"]
 FOREIGN = {"TSM": ("台积电", "Information Technology"), "ASML": ("阿斯麦", "Information Technology")}   # 例外：两家非美国龙头
-VER = 7
+VER = 8
 MIN_CAP = 1e10                                               # 成长：市值门槛 100 亿美元
 GICS = {"Technology": "Information Technology", "Healthcare": "Health Care", "Consumer Cyclical": "Consumer Discretionary",
         "Consumer Defensive": "Consumer Staples", "Financial Services": "Financials", "Basic Materials": "Materials"}
@@ -178,12 +178,13 @@ def growth_list(sp, today):
         json.dump({"date": today, "rows": rows}, f, ensure_ascii=False)
     return rows
 
+FAIL = [0]                     # 单家公司出错的次数（大部分都出错 = 代码或接口有问题，不保存）
 SEEN = [0]                     # 这次运行里拿到"今天以后的财报日期"的公司数（几乎没有 = 雅虎出问题，不保存）
 DIAG = {"cal": 0, "ed": 0, "none": 0, "past_only": 0, "err": {}, "sample": {}}   # 诊断：每种情况各多少家，写进 earnings.json
 
 def next_dates(tk):
     """下次财报日期：先看 calendar（字典或表格两种格式），没有再看 get_earnings_dates 里未来的日期"""
-    ds = []
+    ds, cal = [], {}
     try:
         cal = tk.calendar
         if isinstance(cal, pd.DataFrame):
@@ -206,11 +207,12 @@ def next_dates(tk):
     elif max(ds) < today: DIAG["past_only"] += 1
     else: SEEN[0] += 1
     if getattr(tk, "ticker", "") in ("AAPL", "MSFT", "JPM", "NVDA"): DIAG["sample"][tk.ticker] = ds[:4]
-    return ds
+    return ds, (cal if isinstance(cal, dict) else {})
 
 def one(t, today):
     tk = yf.Ticker(t)
-    ds = [d for d in next_dates(tk) if d >= today]
+    ds, cal = next_dates(tk)                                 # cal 里还有预期 EPS / 营收
+    ds = [d for d in ds if d >= today]
     if not ds: return None
     d = ds[0]
     if d > (pd.Timestamp(today) + pd.Timedelta(days=DAYS)).strftime("%Y-%m-%d"): return None
@@ -260,7 +262,7 @@ def main():
         try:
             r = one(t, today)
         except Exception as e:
-            print("财报失败:", t, type(e).__name__); continue
+            print("财报失败:", t, type(e).__name__); FAIL[0] += 1; continue
         if r:
             m = sp.get(t) or ({"name": FOREIGN[t][0], "sector": FOREIGN[t][1]} if t in FOREIGN else {})
             rows.append({**r, "name": m.get("name", t), "sector": m.get("sector", ""), "cats": cats[t]})
@@ -270,9 +272,11 @@ def main():
             if not r: continue
             ok, m = growing(t)
         except Exception as e:
-            print("财报失败:", t, type(e).__name__); continue
+            print("财报失败:", t, type(e).__name__); FAIL[0] += 1; continue
         if ok:
             rows.append({**r, **m, "cats": ["成长"] + (["持仓/关注"] if t in tracked() else [])})
+    if FAIL[0] > 0.5 * (len(cats) + len(extra)):
+        raise RuntimeError(f"财报：{FAIL[0]} 家出错，超过一半，这次不保存")
     if SEEN[0] < 0.1 * (len(cats) + len(extra)):            # 正常时大部分公司都有下次财报日期：几乎没有 = 雅虎接口出问题，保留上次结果，下次运行再试
         with open("earnings_diag.json", "w", encoding="utf-8") as f: json.dump({"time": now.strftime("%Y-%m-%d %H:%M"), **DIAG}, f, ensure_ascii=False)
         raise RuntimeError(f"财报：只有 {SEEN[0]} 家拿到今天以后的财报日期，雅虎接口可能有问题，这次不保存（诊断见 earnings_diag.json）")
