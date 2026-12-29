@@ -829,7 +829,9 @@ async function loadVol(){
   if (!d) { $("volBody").innerHTML = '<p class="note">还没有数据：下一个交易日盘中后台更新时会自动生成。</p>'; return; }
   // 周末留下的"休市"数据，到了工作日开盘扫描（10:00 那次运行）之前不算今天休市
   const wd = !["Sat", "Sun"].includes(new Date().toLocaleDateString("en-US", {timeZone: "America/New_York", weekday: "short"}));
-  const pre = d.closed && d.date !== todayNY() && wd;
+  const old = d.date !== todayNY(), pre = old && wd;   // 数据是之前某天的：工作日 = 等今天的开盘扫描
+  // 之前那次扫描的结果不算"今天"，放进下面的历史里；历史一共只留 5 个交易日
+  const hist = [...(old && !d.closed ? [{date: d.date, rows: d.rows, open: d.intraday}] : []), ...(d.days || [])].slice(0, 5);
   $("volUpd").textContent = d.updated + (pre ? "（今天 10:00 开盘扫描）" : d.closed ? "（今天休市）" : d.intraday ? "（开盘扫描，只有开盘约半小时的量）" : "（收盘扫描，全天的量）") + " ｜ 检查 " + d.n + " 家";
   const big = v => v >= 1e9 ? (v / 1e9).toFixed(2) + "B" : v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e3 ? Math.round(v / 1e3) + "K" : v;
   const W = [8, 9, 14, 9, 10, 10, 8, 10, 10, 12];
@@ -854,8 +856,8 @@ async function loadVol(){
     if (nth === 3) out.push(m % 3 === 0 ? "季度期权到期 · 指数调整" : "月度期权到期");
     if ((m === 12 && nth === 2) || (m === 6 && last)) out.push("罗素指数调整");
     return out.map(t => `<span style="margin-left:6px;padding:0 6px;border-radius:4px;background:#fff4dc;color:#b26a00;font-size:12px;font-weight:600">${t}</span>`).join(""); };
-  $("volBody").innerHTML = `<div class="edate">今天<small>${pre ? "等待开盘扫描" : d.closed ? "休市" : d.intraday ? "开盘扫描" : "收盘扫描"}</small>${special(d.date || "")}</div>` + section(d.rows, pre ? "今天 10:00 开盘扫描后显示。" : d.closed ? "今天休市。" : "这次扫描没有放量的股票。") +
-    (d.days || []).map(x => `<div class="edate">${x.date.slice(5)} ${wk(x.date)}<small>全天的量</small>${special(x.date)}</div>` + section(x.rows, "没有放量的股票。")).join("");
+  $("volBody").innerHTML = (old && !wd ? "" : `<div class="edate">今天<small>${pre ? "等待开盘扫描" : d.closed ? "休市" : d.intraday ? "开盘扫描" : "收盘扫描"}</small>${special(pre ? todayNY() : d.date || "")}</div>` + section(pre ? [] : d.rows, pre ? "今天 10:00 开盘扫描后显示。" : d.closed ? "今天休市。" : "这次扫描没有放量的股票。")) +
+    hist.map(x => `<div class="edate">${x.date.slice(5)} ${wk(x.date)}<small>${x.open ? "开盘扫描" : "全天的量"}</small>${special(x.date)}</div>` + section(x.rows, "没有放量的股票。")).join("");
 }
 
 /* 内部交易（insider.json）：内部人大额买入，按日期从新到旧 */
