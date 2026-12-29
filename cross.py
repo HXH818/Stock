@@ -127,7 +127,8 @@ def main():
             bull = (r["type"] == "call") == (r["side"] == "buy")
             score.setdefault(r["t"], [0, 0])[0 if bull else 1] += r.get("prem") or 0
         hist.setdefault("uoa", {})[ud] = {t: ("多" if a > b else "空", round(max(a, b))) for t, (a, b) in score.items() if a != b}
-    hist["uoa"] = dict(sorted((d, m) for d, m in hist.get("uoa", {}).items() if not ld or d <= ld)[-10:])
+    td = set(trade_days())                      # 只留真正的交易日（以前留下的 12-25 圣诞节这类休市日记录会把同一笔异动算两天）
+    hist["uoa"] = dict(sorted((d, m) for d, m in hist.get("uoa", {}).items() if (not ld or d <= ld) and (not td or d in td))[-10:])
     with open("cross_hist.json", "w", encoding="utf-8") as f: json.dump(hist, f, ensure_ascii=False)
     for d, m in hist["uoa"].items():
         for t, (dr, amt) in m.items():

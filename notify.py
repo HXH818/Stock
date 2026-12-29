@@ -287,10 +287,14 @@ def main():
     st = load(STATE, {})
     if st.get("date") != today: st = {"date": today, "sent": [], "summary": st.get("summary"), "div": st.get("div", [])}
     force = os.environ.get("NOTIFY_NOW") == "true"
+    try:
+        import cross; td = set(cross.trade_days())
+    except Exception: td = set()
+    trading = today in td if td else wd < 5     # 交易日：工作日休市（如圣诞节）不发盘中提醒和收盘总结（数据还是上一个交易日的）
     pos = positions()
 
     # 盘中即时提醒（记录只存哈希，不在公开仓库里留下代码和价格）
-    if wd < 5 and 9 * 60 + 30 <= hm <= 16 * 60 + 30 and pos:
+    if trading and 9 * 60 + 30 <= hm <= 16 * 60 + 30 and pos:
         for p in pos:
             if p["act"] == "持有": continue
             key = hashlib.sha256(f"{today}|{p['side']}|{p['t']}|{p['act']}".encode()).hexdigest()[:16]
@@ -396,7 +400,7 @@ def main():
             st["div"] = (st.get("div", []) + [k for _, k in new])[-500:]
 
     # 收盘总结：工作日 17:00 以后一次；手动运行时勾选“立即发送”可随时发
-    if force or (wd < 5 and hm >= 17 * 60 and st.get("summary") != today):
+    if force or (trading and hm >= 17 * 60 and st.get("summary") != today):
         if send(summary(pos)) and not force: st["summary"] = today
 
     with open(STATE, "w", encoding="utf-8") as f:

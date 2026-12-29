@@ -1658,16 +1658,27 @@ function gcCount(v, tries = 0){
     window.goatcounter.count({path: "/" + v, title: b ? b.textContent.trim() : v});
   } else if (tries < 20) setTimeout(() => gcCount(v, tries + 1), 500);
 }
+// 读当前页面的数据文件（打开页面时、以及开着时每 5 分钟自动一次）
+let lastLoad = 0;
+function loadView(v){
+  lastLoad = Date.now();
+  if (v === "home") loadBBI();
+  if (v === "screen") loadScreen();
+  if (v === "sector") loadSector("sectors"); if (v === "uoa") loadUoa(); if (v === "earn") loadEarn(); if (v === "ins") loadIns(); if (v === "div") loadDiv(); if (v === "vol") loadVol();
+  if (v === "theme") loadSector("themes");
+  if (v === "hold") loadHold(); if (v === "digest") loadDigest();
+}
+const curView = () => (document.querySelector(".view.on") || {}).id?.slice(2);
+setInterval(() => { if (!document.hidden) loadView(curView()); }, 5 * 60 * 1000);   // 网页开着、看得见时每 5 分钟自动更新当前页面
+document.addEventListener("visibilitychange", () => {                              // 从后台切回来：超过 1 分钟没更新就马上补一次
+  if (!document.hidden && Date.now() - lastLoad > 60 * 1000) loadView(curView());
+});
 function showView(v){
   gcCount(v);
   document.querySelectorAll(".view").forEach(el => el.classList.toggle("on", el.id === "v-" + v));
   document.querySelectorAll("#side button").forEach(b => b.classList.toggle("on", b.dataset.view === v));
   if (v === "stock") drawChart();
-  if (v === "home" && !loaded.home) loadBBI();
-  if (v === "screen" && !loaded.screen) loadScreen();
-  if (v === "sector") loadSector("sectors"); if (v === "uoa") loadUoa(); if (v === "earn") loadEarn(); if (v === "ins") loadIns(); if (v === "div") loadDiv(); if (v === "vol") loadVol();
-  if (v === "theme") loadSector("themes");
-  if (v === "hold") loadHold(); if (v === "digest") loadDigest();
+  loadView(v);
   if (v === "cal" && !loaded.cal) widget("cal", "events", {colorTheme:"light", isTransparent:true, width:"100%", height:"100%", locale:"zh_CN", importanceFilter:"0,1", countryFilter:"us"});
   loaded[v] = true;
   if (document.querySelector(`#side button[data-view="${v}"]`)) try { sessionStorage.setItem("view", v); } catch(e){}   // 记住当前页面，F5 刷新后回到这里
@@ -1792,8 +1803,6 @@ async function checkHealth(){
 checkHealth(); setInterval(checkHealth, 5 * 60 * 1000);
 // 打开网页时确认本机用到的代码都在 tracked.txt 里（另一台设备删掉、这台还在用的，会自动加回去）
 setTimeout(() => { if (LS.get("gh_token", "")) ghTrack([...usedTickers()], true).catch(() => {}); }, 5000);
-// 持仓页开着时，每 5 分钟自动重读一次数据（只读仓库里后台已生成的文件，后台仍是每 30 分钟更新）
-setInterval(() => { if ($("v-hold").classList.contains("on") && !document.hidden) loadHold(); }, 5 * 60 * 1000);
 
 
 /* 视频笔记 */

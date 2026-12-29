@@ -91,6 +91,10 @@ def main():
     if not due(now, prev):
         print("期权异动：这次不需要扫描"); return
     today = now.strftime("%Y-%m-%d")
+    import cross
+    td = set(cross.trade_days())                # 交易日 = 板块 ETF 日线的日期（行情已在本模块之前更新）
+    if td and today not in td:                  # 工作日休市（如圣诞节）：拿到的还是上一个交易日的数据，不扫，免得同一批异动记成两天
+        print("期权异动：今天休市，不扫描"); return
     names = list(dict.fromkeys(CORE + tracked()))
     rows, summ, tots = [], [], {}
     for t in names:
@@ -103,6 +107,7 @@ def main():
         if r: summ.append(info)
     # 期权成交暴增：今天（到目前为止）的期权总成交 ≥ 平时（前 20 个扫描日的平均）3 倍，且 ≥ 2 万张；至少要有 5 天记录才判断
     vh = load("uoa_vol.json", {})
+    if td: vh = {t: {d: x for d, x in m.items() if d in td} for t, m in vh.items()}   # 清掉以前休市日留下的记录
     surge = []
     for t, v in tots.items():
         past = [x for d, x in sorted(vh.get(t, {}).items()) if d < today][-20:]
@@ -115,6 +120,7 @@ def main():
     surge.sort(key=lambda x: -x["x"])
     # 连续出现：最近 3 个扫描日里出现过 ≥ 2 天
     hist = load("uoa_hist.json", {})
+    if td: hist = {d: x for d, x in hist.items() if d in td}
     hist[today] = sorted({x["t"] for x in rows})
     hist = dict(sorted(hist.items())[-10:])
     days = list(hist)[-3:]
