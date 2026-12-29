@@ -146,12 +146,23 @@ def main():
     days = [{"date": d, "rows": sorted(past[d], key=lambda r: -r["x"])[:200]} for d in sorted(past, reverse=True)[:KEEP]]
     # 放量原因线索（why.py）：今天扫描时查一次，结果按日期存 vol_why.json，之前几天的表格也带上
     wc = load("vol_why.json", {})
-    if slot and last_day == today and rows:
+    if slot and last_day == today:
         try:
             import why
-            wc[today] = why.annotate(rows, today, max(days[0]["date"], "") if days else "")
+            if rows: wc[today] = why.annotate(rows, today, max(days[0]["date"], "") if days else "")
         except Exception as e:
             print("放量原因失败:", type(e).__name__, e)
+        try:                                                 # 补查之前几天还没有原因的（每次最多 3 天，新的先查）
+            import why, cross
+            tds = sorted(cross.trade_days())
+            sec = None
+            for x in [x for x in days if x["date"] not in wc and x["rows"]][:3]:
+                i = tds.index(x["date"]) if x["date"] in tds else -1
+                sec = sec or why.Sec()
+                wc[x["date"]] = why.annotate(x["rows"], x["date"], tds[i - 1] if i > 0 else "", past=True, sec=sec)
+                print("放量原因：补查", x["date"])
+        except Exception as e:
+            print("放量原因补查失败:", type(e).__name__, e)
     wc = {d: w for d, w in wc.items() if d in {today, *(x["date"] for x in days)}}
     with open("vol_why.json", "w", encoding="utf-8") as f: json.dump(wc, f, ensure_ascii=False)
     for r in rows:

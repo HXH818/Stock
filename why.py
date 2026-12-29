@@ -33,15 +33,17 @@ def sectors():
             for x in xs: m.setdefault(x["ticker"], x.get("sector", ""))
     return m
 
-def etf_pct(etf):
-    """行业 ETF 今天的涨跌（charts/ 里的日线，行情已在本模块之前更新）"""
+def etf_pct(etf, day=None):
+    """行业 ETF 当天的涨跌（charts/ 里的日线；day 不给 = 最后一根）"""
     d = load(f"charts/{etf}.json", {})
     x = (d.get("frames") or {}).get("日线") or d
-    c = x.get("c") or []
-    return round((c[-1] / c[-2] - 1) * 100, 2) if len(c) >= 2 else None
+    c, ds = x.get("c") or [], x.get("d") or []
+    i = len(c) - 1 if day is None else (ds.index(day) if day in ds else -1)
+    return round((c[i] / c[i - 1] - 1) * 100, 2) if i >= 1 else None
 
-def news(t, since):
-    """雅虎新闻标题：since（时间戳）之后的，最多 3 条。新旧两种返回格式都认"""
+def news(t, since, until=None):
+    """雅虎新闻标题：since ~ until（时间戳）之间的，最多 3 条。新旧两种返回格式都认
+       雅虎只给最近十几条：补查以前的日子时，新闻多的股票可能已经找不到当天的标题"""
     out = []
     for n in (yf.Ticker(t).news or [])[:15]:
         c = n.get("content") or n
@@ -52,7 +54,7 @@ def news(t, since):
             try: ts = pd.Timestamp(c["pubDate"]).timestamp()
             except Exception: ts = None
         src = (c.get("provider") or {}).get("displayName") or c.get("publisher") or ""
-        if title and url and ts and ts >= since:
+        if title and url and ts and ts >= since and (until is None or ts <= until):
             out.append({"title": title, "url": url, "src": src, "ts": int(ts)})
     return sorted(out, key=lambda x: -x["ts"])[:3]
 
@@ -63,7 +65,7 @@ def num(v):
         return round(v, 2) if v == v and abs(v) != float("inf") and v > 0 else None
     except Exception: return None
 
-def ratings(t, since_day):
+def ratings(t, since_day, until_day="9999"):
     """分析师评级变动（since_day 之后）：上调 / 下调 / 首次覆盖 / 目标价"""
     df = yf.Ticker(t).upgrades_downgrades
     if df is None or len(df) == 0: return []
@@ -72,7 +74,7 @@ def ratings(t, since_day):
     out = []
     for _, r in df.iterrows():
         d = pd.Timestamp(r[dcol]).strftime("%Y-%m-%d")
-        if d < since_day: continue
+        if d < since_day or d > until_day: continue
         out.append({"date": d, "firm": str(r.get("Firm", "")), "act": str(r.get("Action", "")), "to": str(r.get("ToGrade", "")),
                     "pt": num(r.get("currentPriceTarget")), "ptact": str(r.get("priceTargetAction", "") or "")})
     return out[:6]
@@ -89,14 +91,14 @@ class Sec:
                 self.cik.setdefault(v["ticker"].upper().replace(".", "-"), int(v["cik_str"]))
         except Exception as e:
             print("放量原因：SEC 公司名单失败", type(e).__name__)
-    def eightk(self, t, since_day):
+    def eightk(self, t, since_day, until_day="9999"):
         if t not in self.cik: return []
         r = self.s.get(f"https://data.sec.gov/submissions/CIK{self.cik[t]:010d}.json", timeout=30).json()["filings"]["recent"]
         out = []
         for form, d, items, acc, doc in zip(r["form"], r["filingDate"], r.get("items", [""] * len(r["form"])),
                                             r["accessionNumber"], r["primaryDocument"]):
             if d < since_day: break
-            if form not in ("8-K", "8-K/A"): continue
+            if form not in ("8-K", "8-K/A") or d > until_day: continue
             its = [i.strip() for i in (items or "").split(",") if i.strip()]
             main = [i for i in its if i not in MINOR] or [i for i in its if i != "9.01"]
             out.append({"date": d, "items": [ITEMS.get(i, i) for i in main][:3],
@@ -125,19 +127,23 @@ def others(today, since_day):
     """网站其他页面的信号：最近几天的内部人买入、今天的期权异动"""
     ins = {}
     for r in load("insider.json", {}).get("buys", []):
-        if r.get("date", "") >= since_day and "大股东" not in str(r.get("pos", "")):   # 大股东（机构）不算
+        if since_day <= r.get("date", "") <= today and "大股东" not in str(r.get("pos", "")):   # 大股东（机构）不算
             ins.setdefault(r["t"], []).append(r.get("who", ""))
     u = load("uoa.json", {})
     uoa = {r["t"]: r for r in (u.get("rows") or []) if isinstance(r, dict) and str(u.get("updated", ""))[:10] == today}
     return ins, uoa
 
-def annotate(rows, today, prev_day):
-    """给今天放量的股票加上 why 字段（成交额最大的 TOP 只）"""
+def annotate(rows, today, prev_day, past=False, sec=None):
+    """给放量的股票加上 why 字段（成交额最大的 TOP 只）
+       past=True：补查以前某一天（today = 那一天）：新闻、公告、评级只看那天前后，不看指数调整和期权异动"""
     if not rows: return {}
     since_day = prev_day or today
     since = pd.Timestamp(since_day + " 16:00", tz=TZ).timestamp()   # 前一个交易日收盘后的新闻
-    sec, sect, chg = Sec(), sectors(), index_changes(today)
+    until = pd.Timestamp(today + " 16:00", tz=TZ).timestamp() if past else None
+    sec, sect = sec or Sec(), sectors()
+    chg = {} if past else index_changes(today)
     ins, uoa = others(today, (pd.Timestamp(today) - pd.Timedelta(days=5)).strftime("%Y-%m-%d"))
+    if past: uoa = {}                                       # 期权异动只有今天的，补查以前的日子不看
     by_sector = {}
     for r in rows: by_sector.setdefault(sect.get(r["t"], ""), []).append(r)
     etf = {}
@@ -145,15 +151,15 @@ def annotate(rows, today, prev_day):
     for r in sorted(rows, key=lambda r: -r["dollar"])[:TOP]:
         t, w = r["t"], {"tags": []}
         try:
-            w["news"] = news(t, since)
+            w["news"] = news(t, since, until)
             if w["news"]: w["tags"].append(f"新闻 {len(w['news'])} 条")
         except Exception as e: print("放量原因：新闻失败", t, type(e).__name__)
         try:
-            w["sec"] = sec.eightk(t, since_day)
+            w["sec"] = sec.eightk(t, since_day, today if past else "9999")
             for f in w["sec"][:1]: w["tags"].append("8-K：" + ("、".join(f["items"]) or "公告"))
         except Exception as e: print("放量原因：8-K 失败", t, type(e).__name__)
         try:
-            w["rate"] = ratings(t, since_day)
+            w["rate"] = ratings(t, since_day, today if past else "9999")
             up = sum(1 for x in w["rate"] if x["act"] in ("up", "init")); dn = sum(1 for x in w["rate"] if x["act"] == "down")
             if up: w["tags"].append(f"评级上调 {up}")
             if dn: w["tags"].append(f"评级下调 {dn}")
@@ -162,7 +168,7 @@ def annotate(rows, today, prev_day):
         s = sect.get(t, "")
         if s in SECTOR_ETF:
             e = SECTOR_ETF[s]
-            if e not in etf: etf[e] = etf_pct(e)
+            if e not in etf: etf[e] = etf_pct(e, today if past else None)
             p = etf[e]
             if p is not None and abs(p) >= 1.5 and (p > 0) == (r["pct"] > 0):
                 w["tags"].append(f"{SECTOR_CN[s]}板块{'同涨' if p > 0 else '同跌'} {e} {p:+.1f}%")
