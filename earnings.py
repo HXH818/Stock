@@ -18,7 +18,7 @@ TZ = "America/New_York"
 BIG = ["AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "TSLA", "AVGO", "NFLX", "ORCL", "JPM", "V", "MA",
        "LLY", "UNH", "XOM", "WMT", "COST", "HD", "BAC", "AMD", "CRM", "ADBE", "PLTR"]
 FOREIGN = {"TSM": ("台积电", "Information Technology"), "ASML": ("阿斯麦", "Information Technology")}   # 例外：两家非美国龙头
-VER = 5
+VER = 6
 MIN_CAP = 1e10                                               # 成长：市值门槛 100 亿美元
 GICS = {"Technology": "Information Technology", "Healthcare": "Health Care", "Consumer Cyclical": "Consumer Discretionary",
         "Consumer Defensive": "Consumer Staples", "Financial Services": "Financials", "Basic Materials": "Materials"}
@@ -178,11 +178,30 @@ def growth_list(sp, today):
         json.dump({"date": today, "rows": rows}, f, ensure_ascii=False)
     return rows
 
+SEEN = [0]                     # 这次运行里拿到"下次财报日期"的公司数（全部拿不到 = 雅虎出问题，不保存）
+
+def next_dates(tk):
+    """下次财报日期：先看 calendar（字典或表格两种格式），没有再看 get_earnings_dates 里未来的日期"""
+    ds = []
+    try:
+        cal = tk.calendar
+        if isinstance(cal, pd.DataFrame):
+            cal = {str(i): list(cal.loc[i].dropna()) for i in cal.index} if "Earnings Date" in cal.index else cal.to_dict("list")
+        ed = (cal or {}).get("Earnings Date") or []
+        ds = [pd.Timestamp(d).strftime("%Y-%m-%d") for d in (ed if isinstance(ed, (list, tuple)) else [ed])]
+    except Exception as e:
+        print("财报日期（calendar）失败:", type(e).__name__)
+    if not ds:
+        try:
+            ds = [pd.Timestamp(x).strftime("%Y-%m-%d") for x in tk.get_earnings_dates(limit=8).index]
+        except Exception as e:
+            print("财报日期（earnings_dates）失败:", type(e).__name__)
+    if ds: SEEN[0] += 1
+    return ds
+
 def one(t, today):
     tk = yf.Ticker(t)
-    cal = tk.calendar or {}
-    ds = [pd.Timestamp(d).strftime("%Y-%m-%d") for d in (cal.get("Earnings Date") or [])]
-    ds = [d for d in ds if d >= today]
+    ds = [d for d in next_dates(tk) if d >= today]
     if not ds: return None
     d = ds[0]
     if d > (pd.Timestamp(today) + pd.Timedelta(days=DAYS)).strftime("%Y-%m-%d"): return None
@@ -245,6 +264,8 @@ def main():
             print("财报失败:", t, type(e).__name__); continue
         if ok:
             rows.append({**r, **m, "cats": ["成长"] + (["持仓/关注"] if t in tracked() else [])})
+    if SEEN[0] < 0.2 * (len(cats) + len(extra)):            # 正常时大部分公司都有日期：几乎全拿不到 = 雅虎接口出问题，保留上次结果，下次运行再试
+        raise RuntimeError(f"财报：只有 {SEEN[0]} 家拿到财报日期，雅虎接口可能有问题，这次不保存")
     rows.sort(key=lambda r: (r["date"], r["when"] != "盘前", r["t"]))
     out = {"ver": VER, "run_date": today, "updated": now.strftime("%Y-%m-%d %H:%M") + " 美东", "n": len(cats) + len(extra), "rows": rows}
     with open("earnings.json", "w", encoding="utf-8") as f:
