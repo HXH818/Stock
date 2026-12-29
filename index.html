@@ -817,12 +817,15 @@ const whyHas = w => w && ((w.tags || []).filter(t => !/^(评级|目标价)/.test
 // 资讯列：资讯ⁿ条（新闻条数）、公告ⁿ条（8-K 份数）用右上角数字；其他线索（板块同涨、入标普、内部人买、期权异动）跟在后面
 //   最多显示 3 项，多的加"等"；蓝字，点击展开下面的详情行；没有线索显示灰色 —
 const whyShort = t => t.replace(/^.+板块(同涨|同跌).*$/, "板块$1").replace(/^.+股多只放量.*$/, "板块多只")
-  .replace(/^加入(标普|纳指)/, "入$1").replace(/^移出(标普|纳指)/, "出$1").replace(/^内部人买入 \d+$/, "内部人买");
+  .replace(/^内部人买入 \d+$/, "内部人买");
 const whyCell = w => {
   if (!whyHas(w)) return '<span style="color:#bbb">—</span>';
   const n = x => `<sup style="font-size:10px;margin-left:1px">${x}条</sup>`;
   const parts = [...((w.news || []).length ? ["资讯" + n(w.news.length)] : []), ...((w.sec || []).length ? ["公告" + n(w.sec.length)] : []),
-                 ...(w.tags || []).filter(t => !/^(新闻|8-K|评级|目标价)/.test(t)).map(t => esc(whyShort(t)))];
+                 ...(w.tags || []).filter(t => !/^(新闻|8-K|评级|目标价)/.test(t)).map(t => {
+                   const m = t.match(/^(加入|移出)(标普\d+|纳指100)$/) || t.match(/^标普\d+→(\d+)$/);   // 指数调整：指数名 + 右上角"加入/移出"
+                   if (m) return m[2] ? `${m[2]}<sup style="font-size:10px;margin-left:1px">${m[1]}</sup>` : `标普${m[1]}<sup style="font-size:10px;margin-left:1px">加入</sup>`;
+                   return esc(whyShort(t)); })];
   return `<a style="cursor:pointer;color:#2962ff" title="${esc((w.tags || []).join("；"))}（点击展开详情）" onclick="const d=this.closest('tr').nextElementSibling;d.hidden=!d.hidden">${parts.slice(0, 3).join(" ") + (parts.length > 3 ? " 等" : "")}</a>`;
 };
 function whyRow(w){
