@@ -279,7 +279,7 @@
         放量倍数：成交量 ÷ 前 20 个交易日平均每天的成交量 ｜ 两次扫描都要求平时每天成交额 ≥ 500 万美元<br>
         开盘扫描：倍数 ≥ 0.75，且现价比昨收涨跌 ≥ 2.5%<br>
         收盘扫描：倍数 ≥ 2.5，且当天成交额 ≥ 2000 万美元 ｜ 下面另列之前 5 个交易日（全天的量）<br>
-        原因线索：成交额最大的 20 只自动查新闻、SEC 8-K 公告、分析师评级、板块联动、指数调整、内部人买入和期权异动，只是线索、不是结论<br>
+        原因线索：代码右上角标"资讯"的点开看详情；成交额最大的 20 只自动查资讯（新闻）、SEC 8-K 公告、分析师评级、板块联动、指数调整、内部人买入和期权异动，只是线索、不是结论<br>
         更新时间：交易日 10:00 开盘扫描一次、16:30 收盘扫描一次，中间不更新<br>
         免责声明：仅为个人观点，不构成投资建议</p>
     </div>
@@ -811,18 +811,20 @@ function rng52(px, hi, lo){
 }
 
 /* 成交量异常（vol.json）：今天的成交量是平时的几倍，按倍数从大到小 */
-// 放量原因线索（why.py 生成）：表格下面一行小标签，点"详情"展开新闻 / 8-K / 评级（只是线索，不是结论）
+// 放量原因线索（why.py 生成）：有线索的股票，代码右上角标"资讯"，点开才显示下面的详情行（只是线索，不是结论）
 const esc = x => String(x || "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]);
+const whyHas = w => w && ((w.tags || []).length || (w.news || []).length || (w.sec || []).length || (w.rate || []).length);
+const whySup = w => whyHas(w) ? `<sup style="margin-left:2px;color:#2962ff;font-weight:600;cursor:pointer" title="点开看放量原因线索"
+  onclick="event.stopPropagation();const d=this.closest('tr').nextElementSibling;d.hidden=!d.hidden">资讯</sup>` : "";
 function whyRow(w){
-  if (!w) return "";
-  const chip = t => `<span style="display:inline-block;margin:0 6px 2px 0;padding:0 6px;border-radius:4px;background:#eef3ff;color:#2962ff">${esc(t)}</span>`;
-  const tags = (w.tags || []).length ? w.tags.map(chip).join("") : '<span style="color:#999">没找到明显原因（可能是资金面、大宗交易、期权到期或指数调仓）</span>';
+  if (!whyHas(w)) return "";
+  const chip = t => `<span style="display:inline-block;margin:0 6px 2px 0;padding:0 6px;border-radius:4px;background:#eef3ff;color:#2962ff">${esc(t.replace(/^新闻/, "资讯"))}</span>`;
   const tm = ts => new Date(ts * 1000).toLocaleString("zh-CN", {timeZone: "America/New_York", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit"});
   const det = [
     ...(w.news || []).map(n => `<div>📰 <a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a> <span style="color:#999">${esc(n.src)} · ${tm(n.ts)}</span></div>`),
     ...(w.sec || []).map(f => `<div>📄 <a href="${esc(f.url)}" target="_blank" rel="noopener">8-K（${f.date.slice(5)}）${esc((f.items || []).join("、") || "公告")}</a></div>`),
     ...(w.rate || []).map(x => `<div>🏦 ${x.date.slice(5)} ${esc(x.firm)}：${{up: "上调", down: "下调", init: "首次覆盖", main: "维持", reit: "重申"}[x.act] || esc(x.act)} ${esc(x.to)}${x.pt ? ` · 目标价 $${x.pt}` : ""}</div>`)].join("");
-  return `<tr class="whyr"><td colspan="10" style="text-align:left;padding:2px 8px 6px;font-size:12px;border-top:0">${tags}${det ? `<a style="cursor:pointer;color:#888" onclick="const d=this.nextElementSibling;d.hidden=!d.hidden;this.textContent=d.hidden?'详情 ▸':'收起 ▾'">详情 ▸</a><div hidden style="margin-top:4px;line-height:1.8">${det}</div>` : ""}</td></tr>`;
+  return `<tr class="whyr" hidden><td colspan="10" style="text-align:left;padding:4px 10px 8px;font-size:12px;line-height:1.8;background:#fafbff">${(w.tags || []).map(chip).join("")}${det}</td></tr>`;
 }
 async function loadVol(){
   const d = await fetch("vol.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).catch(() => null);
@@ -839,7 +841,7 @@ async function loadVol(){
   const section = (rs, empty) => {
     const up = rs.filter(r => r.pct > 0), dn = rs.filter(r => r.pct < 0);
     const rows = rs.map(r => { const b = r.bbi, c = r.cats.includes("持仓/关注") && catTag("持仓/关注", r.t) ? "持仓/关注" : r.cats[0];
-      return `<tr><td><a onclick="openChart('${r.t}')" title="${r.name}">${r.t}</a></td>
+      return `<tr><td><a onclick="openChart('${r.t}')" title="${r.name}">${r.t}</a>${whySup(r.why)}</td>
         <td>$${r.last}</td><td>${rng52(r.last, r.hi52, r.lo52)}</td><td class="${r.pct > 0 ? "bull" : r.pct < 0 ? "bear" : ""}">${r.pct > 0 ? "+" : ""}${r.pct}%</td>
         <td>${big(r.vol)}</td><td>${big(r.avg)}</td><td style="font-weight:600">${r.x}倍</td><td>$${big(r.dollar)}</td>
         <td>${b && b.pct != null ? `<span class="${b.bull ? "bull" : "bear"}">${b.bull ? "▲" : "▼"} ${b.pct > 0 ? "+" : ""}${b.pct}%</span>` : "—"}</td>
