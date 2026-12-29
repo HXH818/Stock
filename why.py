@@ -1,9 +1,10 @@
 # 放量原因线索：给放量异动的股票找"为什么"（只是线索，不是结论）
-#   新闻标题（雅虎）· SEC 8-K 重大事项公告 · 分析师评级变动 · 板块联动（同行业 ETF 同向大动 / 名单里同行业多只）
+#   新闻标题（雅虎）· SEC 8-K 重大事项公告 · 板块联动（同行业 ETF 同向大动 / 名单里同行业多只）
 #   · 指数调整（标普 500/400/600 名单变动）· 网站其他信号（内部人买入、期权异动）
 #   每次扫描只查成交额最大的 20 只；结果存 vol_why.json（按日期，保留 7 天），之前几天的表格也能显示
 import json
 import os
+import re
 import time
 import pandas as pd
 import requests
@@ -41,9 +42,25 @@ def etf_pct(etf, day=None):
     i = len(c) - 1 if day is None else (ds.index(day) if day in ds else -1)
     return round((c[i] / c[i - 1] - 1) * 100, 2) if i >= 1 else None
 
-def news(t, since, until=None):
-    """雅虎新闻标题：since ~ until（时间戳）之间的，最多 3 条。新旧两种返回格式都认
+VER = 2                                                     # 改了查法就加 1：以前存的原因会重新补查
+
+GENERIC = {"the", "first", "american", "united", "general", "national", "international", "global", "new", "group", "holdings",
+           "inc", "corp", "corporation", "company", "co", "ltd", "plc", "trust", "bancorp", "financial", "energy", "capital"}
+
+def keys(t, name):
+    """判断"这条新闻是不是讲这家公司"用的关键词：代码 + 公司名的第一个有意义的词（如 Aveanna Healthcare → aveanna）"""
+    words = [w for w in re.findall(r"[A-Za-z][A-Za-z&'-]+", name or "") if w.lower() not in GENERIC]
+    return t.upper(), (words[0].lower() if words and len(words[0]) >= 4 else "")
+
+def about(text, t, kw):
+    """标题或摘要里提到代码（独立的词，大写）或公司名关键词"""
+    return bool(re.search(r"(?<![A-Za-z])\$?" + re.escape(t) + r"(?![A-Za-z])", text or "")) or bool(kw and kw in (text or "").lower())
+
+def news(t, since, until=None, name=""):
+    """雅虎新闻标题：since ~ until（时间戳）之间、并且标题或摘要里提到这家公司的，最多 3 条。新旧两种返回格式都认
+       雅虎会混进"相关报道"（比如别家公司的新闻），所以要求提到代码或公司名
        雅虎只给最近十几条：补查以前的日子时，新闻多的股票可能已经找不到当天的标题"""
+    tk, kw = keys(t, name)
     out = []
     for n in (yf.Ticker(t).news or [])[:15]:
         c = n.get("content") or n
@@ -54,30 +71,9 @@ def news(t, since, until=None):
             try: ts = pd.Timestamp(c["pubDate"]).timestamp()
             except Exception: ts = None
         src = (c.get("provider") or {}).get("displayName") or c.get("publisher") or ""
-        if title and url and ts and ts >= since and (until is None or ts <= until):
+        if title and url and ts and ts >= since and (until is None or ts <= until) and about(title + " " + (c.get("summary") or ""), tk, kw):
             out.append({"title": title, "url": url, "src": src, "ts": int(ts)})
     return sorted(out, key=lambda x: -x["ts"])[:3]
-
-def num(v):
-    """转成普通小数；空值 / NaN → None（JSON 里不能有 NaN）"""
-    try:
-        v = float(v)
-        return round(v, 2) if v == v and abs(v) != float("inf") and v > 0 else None
-    except Exception: return None
-
-def ratings(t, since_day, until_day="9999"):
-    """分析师评级变动（since_day 之后）：上调 / 下调 / 首次覆盖 / 目标价"""
-    df = yf.Ticker(t).upgrades_downgrades
-    if df is None or len(df) == 0: return []
-    df = df.reset_index()
-    dcol = next((c for c in df.columns if "date" in str(c).lower()), df.columns[0])
-    out = []
-    for _, r in df.iterrows():
-        d = pd.Timestamp(r[dcol]).strftime("%Y-%m-%d")
-        if d < since_day or d > until_day: continue
-        out.append({"date": d, "firm": str(r.get("Firm", "")), "act": str(r.get("Action", "")), "to": str(r.get("ToGrade", "")),
-                    "pt": num(r.get("currentPriceTarget")), "ptact": str(r.get("priceTargetAction", "") or "")})
-    return out[:6]
 
 class Sec:
     """SEC：代码 → CIK，再读公司最近的申报（只取 8-K）"""
@@ -135,7 +131,7 @@ def others(today, since_day):
 
 def annotate(rows, today, prev_day, past=False, sec=None):
     """给放量的股票加上 why 字段（成交额最大的 TOP 只）
-       past=True：补查以前某一天（today = 那一天）：新闻、公告、评级只看那天前后，不看指数调整和期权异动"""
+       past=True：补查以前某一天（today = 那一天）：新闻、公告只看那天前后，不看指数调整和期权异动"""
     if not rows: return {}
     since_day = prev_day or today
     since = pd.Timestamp(since_day + " 16:00", tz=TZ).timestamp()   # 前一个交易日收盘后的新闻
@@ -151,20 +147,13 @@ def annotate(rows, today, prev_day, past=False, sec=None):
     for r in sorted(rows, key=lambda r: -r["dollar"])[:TOP]:
         t, w = r["t"], {"tags": []}
         try:
-            w["news"] = news(t, since, until)
+            w["news"] = news(t, since, until, r.get("name", ""))
             if w["news"]: w["tags"].append(f"新闻 {len(w['news'])} 条")
         except Exception as e: print("放量原因：新闻失败", t, type(e).__name__)
         try:
             w["sec"] = sec.eightk(t, since_day, today if past else "9999")
             for f in w["sec"][:1]: w["tags"].append("8-K：" + ("、".join(f["items"]) or "公告"))
         except Exception as e: print("放量原因：8-K 失败", t, type(e).__name__)
-        try:
-            w["rate"] = ratings(t, since_day, today if past else "9999")
-            up = sum(1 for x in w["rate"] if x["act"] in ("up", "init")); dn = sum(1 for x in w["rate"] if x["act"] == "down")
-            if up: w["tags"].append(f"评级上调 {up}")
-            if dn: w["tags"].append(f"评级下调 {dn}")
-            if w["rate"] and not up and not dn: w["tags"].append(f"目标价调整 {len(w['rate'])}")
-        except Exception as e: print("放量原因：评级失败", t, type(e).__name__)
         s = sect.get(t, "")
         if s in SECTOR_ETF:
             e = SECTOR_ETF[s]
@@ -181,4 +170,5 @@ def annotate(rows, today, prev_day, past=False, sec=None):
         if t in ins: w["tags"].append(f"内部人买入 {len(ins[t])}")
         if t in uoa: w["tags"].append("期权异动")
         out[t] = w
+    out["_v"] = VER
     return out

@@ -157,7 +157,7 @@ def main():
             import why, cross
             tds = sorted(cross.trade_days())
             sec = None
-            for x in [x for x in days if x["date"] not in wc and x["rows"]][:3]:
+            for x in [x for x in days if (wc.get(x["date"]) or {}).get("_v") != why.VER and x["rows"]][:3]:   # 没查过、或用旧查法查的
                 i = tds.index(x["date"]) if x["date"] in tds else -1
                 sec = sec or why.Sec()
                 wc[x["date"]] = why.annotate(x["rows"], x["date"], tds[i - 1] if i > 0 else "", past=True, sec=sec)
