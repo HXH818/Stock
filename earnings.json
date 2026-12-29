@@ -1,1 +1,1 @@
-{"ver": 6, "run_date": "2026-12-29", "updated": "2026-12-29 11:01 美东", "n": 391, "rows": []}
+{"ver": 7, "run_date": "2026-12-29", "updated": "2026-12-29 17:31 美东", "n": 390, "rows": [], "diag": {"cal": 362, "ed": 1, "none": 27, "past_only": 1, "err": {"earnings_dates AttributeError": 27}, "sample": {"AAPL": ["2027-01-28"], "JPM": ["2027-01-14"], "MSFT": ["2027-01-27"], "NVDA": ["2027-02-24"]}}}
