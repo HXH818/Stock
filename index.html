@@ -103,6 +103,7 @@
   table.sc th:nth-child(-n+3),table.sc td:nth-child(-n+3){text-align:left}
   table.sc.scrt th:nth-child(3),table.sc.scrt td:nth-child(3){text-align:center}   /* 智能选股：板块居中，代码和名称左对齐 */
   table.sc.uoat{table-layout:fixed;width:100%} table.sc.uoat th,table.sc.uoat td{text-align:center;padding-left:4px;padding-right:4px} table.sc.uoat td.ust{white-space:normal;line-height:1.5}   /* 期权异动：全部居中、列宽固定（合并单元格后各行照样对齐） */
+  table.sc.eco th,table.sc.eco td{text-align:center}   /* 财经日历：全部居中 */
   table.sc tr:hover td{background:#f8faff}
   table.sc td a{color:#2962ff;cursor:pointer;font-weight:600}
   .bchead{display:flex;align-items:baseline;gap:14px;margin:6px 4px 8px;font-size:14px;color:#555}
@@ -396,7 +397,8 @@
       <div id="chart"></div>
     </div>
     <div class="view" id="v-cal"><h2 class="hh" style="margin:0 4px 6px"><small id="econUpd" style="margin-left:0;color:#111"></small></h2><div id="econBody"></div>
-      <p class="note" style="line-height:1.9">只列会影响大盘的美国数据：美联储利率决议和会议纪要、CPI、PPI、PCE、非农就业、失业率、初请失业金、GDP、零售销售 ｜ 时间为美东时间 ｜ 预期、前值、实际来自雅虎财经，数据公布后约半小时内更新 ｜ 灰色 = 已公布，红色 = 今天</p></div>
+      <p class="note" style="line-height:1.9">收录范围：美联储利率决议 / 会议纪要、CPI、PPI、PCE、非农就业、失业率、初请失业金、GDP、零售销售<br>
+        更新时间：每天收盘后更新一次，数据来自雅虎财经</p></div>
     <div class="view" id="v-earn">
       <h2 class="hh" style="margin:0 4px 2px"><small id="earnUpd" style="margin-left:0;color:#111"></small></h2>
       <div id="earnBody"><p class="note">加载中…</p></div>
@@ -1222,19 +1224,23 @@ function loadEcon(){
   fetch("econ.json?t=" + Date.now()).then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => {
     $("econUpd").textContent = d.updated;
     const today = todayNY(), WK = "日一二三四五六";
-    const kind = en => /mom/i.test(en) ? "环比" : /yoy/i.test(en) ? "同比" : /qoq/i.test(en) ? "季环比" : "";
-    const v = x => x == null ? "—" : x;
-    const rows = d.rows.map(r => {
-      const past = r.d < today, now = r.d === today, k = kind(r.en);
-      const st = now ? ' style="color:#c62828;font-weight:600"' : past ? ' style="color:#999"' : "";
+    const kind = en => /\b(mm|mom)\b/i.test(en) ? "环比" : /\b(yy|yoy)\b/i.test(en) ? "同比" : "";
+    const list = [];                                          // 已经过去的日子不显示；同一事件的环比、同比合成一行（环比 / 同比）
+    d.rows.filter(r => r.d >= today).forEach(r => {
+      const k = kind(r.en), g = k && list.find(x => x.d === r.d && x.tm === r.tm && x.cn === r.cn && x.k);
+      if (!g) { list.push({...r, k, parts: [r]}); return; }
+      g.parts.push(r); g.parts.sort((a, b) => kind(a.en) === "环比" ? -1 : kind(b.en) === "环比" ? 1 : 0);
+    });
+    const rows = list.map(r => {
+      const now = r.d === today, k = r.parts.map(p => kind(p.en)).join(" / ");
+      const v = f => r.parts.every(p => p[f] == null) ? "—" : r.parts.map(p => p[f] == null ? "—" : p[f] + (p.u || "")).join(" / ");
+      const st = now ? ' style="color:#c62828;font-weight:600"' : "";
       return `<tr${st}><td>${r.d.slice(5)} 周${WK[new Date(r.d + "T12:00:00Z").getUTCDay()]}${now ? "（今天）" : ""}</td><td>${r.tm}</td>
         <td title="${r.en}">${r.cn}${k ? `<small style="margin-left:4px;color:${now ? "#c62828" : "#888"}">${k}</small>` : ""}${r.p ? `<small style="margin-left:4px;color:#aaa">${r.p}</small>` : ""}</td>
-        <td>${v(r.exp)}</td><td>${v(r.last)}</td><td><b>${v(r.act)}</b></td></tr>`; }).join("");
-    $("econBody").innerHTML = d.rows.length ? `<table class="sc eco"><thead><tr><th>日期</th><th>时间</th><th>事件</th><th>预期</th><th>前值</th><th>实际</th></tr></thead><tbody>${rows}</tbody></table>`
-      : '<p class="note">未来 30 天没有重要数据。</p>';
+        <td>${v("exp")}</td><td>${v("last")}</td><td><b>${v("act")}</b></td></tr>`; }).join("");
+    $("econBody").innerHTML = list.length ? `<table class="sc eco"><thead><tr><th>日期</th><th>时间</th><th>事件</th><th>预期</th><th>前值</th><th>实际</th></tr></thead><tbody>${rows}</tbody></table>`
+      : '<p class="note">未来一个月没有重要数据。</p>';
     evenCols([document.querySelector("#econBody table.eco")].filter(Boolean));
-    const t = document.querySelector("#econBody tr[style*='c62828']") || [...document.querySelectorAll("#econBody tbody tr")].find(r => !r.getAttribute("style"));
-    if (t && !loadEcon.done){ t.scrollIntoView({block: "center"}); loadEcon.done = 1; }   // 第一次打开时滚到今天
   }).catch(() => { $("econBody").innerHTML = '<p class="note">还没有数据：等下一次后台运行后显示。</p>'; });
 }
 const todayNY = () => new Date().toLocaleDateString("en-CA", {timeZone:"America/New_York"});
