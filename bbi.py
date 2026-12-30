@@ -357,6 +357,7 @@ if __name__ == "__main__":
     for f in ("ext.py", "ext.json", "ext_log.jsonl", "ext_diag.json"):   # 盘前盘后异动已停用（雅虎不给盘前盘后成交量）：清掉留下的文件
         if os.path.exists(f): os.remove(f)
     status.drop("盘前盘后")
+    status.run("财经日历", mod("econ"))         # 美国重要经济数据（CPI、非农、美联储等），写入 econ.json
     status.run("财报", mod("earnings"))          # 财报日历（每天一次），写入 earnings.json
     status.run("内部交易", mod("insider"))       # 内部交易，写入 insider.json
     status.run("信号共振", mod("cross"))         # 把上面各页面的结果合起来（最后运行），写入 cross.json

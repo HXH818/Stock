@@ -395,7 +395,8 @@
     <div class="view" id="v-stock">
       <div id="chart"></div>
     </div>
-    <div class="view" id="v-cal"><div id="cal" class="fill"></div></div>
+    <div class="view" id="v-cal"><h2 class="hh" style="margin:0 4px 6px"><small id="econUpd" style="margin-left:0;color:#111"></small></h2><div id="econBody"></div>
+      <p class="note" style="line-height:1.9">只列会影响大盘的美国数据：美联储利率决议和会议纪要、CPI、PPI、PCE、非农就业、失业率、初请失业金、GDP、零售销售 ｜ 时间为美东时间 ｜ 预期、前值、实际来自雅虎财经，数据公布后约半小时内更新 ｜ 灰色 = 已公布，红色 = 今天</p></div>
     <div class="view" id="v-earn">
       <h2 class="hh" style="margin:0 4px 2px"><small id="earnUpd" style="margin-left:0;color:#111"></small></h2>
       <div id="earnBody"><p class="note">加载中…</p></div>
@@ -1216,6 +1217,26 @@ const book = s => s === "S" ? shorts : holds;
 function setBook(s, v){ if (s === "S") { shorts = v; LS.set("shorts", v); } else { holds = v; LS.set("holdings", v); } }
 const DIRN = {L:"多", S:"空", O:"权"}, dirTag = s => `<span class="dir ${s || "L"}">${DIRN[s || "L"]}</span>`;
 const lotTip = h => (h.lots || []).map(l => `${l.date}  ${l.shares} 股 @ ${l.price}`).join("&#10;");
+/* 财经日历：econ.json（econ.py 从雅虎筛出的美国重要数据 + 美联储日程） */
+function loadEcon(){
+  fetch("econ.json?t=" + Date.now()).then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => {
+    $("econUpd").textContent = d.updated;
+    const today = todayNY(), WK = "日一二三四五六";
+    const kind = en => /mom/i.test(en) ? "环比" : /yoy/i.test(en) ? "同比" : /qoq/i.test(en) ? "季环比" : "";
+    const v = x => x == null ? "—" : x;
+    const rows = d.rows.map(r => {
+      const past = r.d < today, now = r.d === today, k = kind(r.en);
+      const st = now ? ' style="color:#c62828;font-weight:600"' : past ? ' style="color:#999"' : "";
+      return `<tr${st}><td>${r.d.slice(5)} 周${WK[new Date(r.d + "T12:00:00Z").getUTCDay()]}${now ? "（今天）" : ""}</td><td>${r.tm}</td>
+        <td title="${r.en}">${r.cn}${k ? `<small style="margin-left:4px;color:${now ? "#c62828" : "#888"}">${k}</small>` : ""}${r.p ? `<small style="margin-left:4px;color:#aaa">${r.p}</small>` : ""}</td>
+        <td>${v(r.exp)}</td><td>${v(r.last)}</td><td><b>${v(r.act)}</b></td></tr>`; }).join("");
+    $("econBody").innerHTML = d.rows.length ? `<table class="sc eco"><thead><tr><th>日期</th><th>时间</th><th>事件</th><th>预期</th><th>前值</th><th>实际</th></tr></thead><tbody>${rows}</tbody></table>`
+      : '<p class="note">未来 30 天没有重要数据。</p>';
+    evenCols([document.querySelector("#econBody table.eco")].filter(Boolean));
+    const t = document.querySelector("#econBody tr[style*='c62828']") || [...document.querySelectorAll("#econBody tbody tr")].find(r => !r.getAttribute("style"));
+    if (t && !loadEcon.done){ t.scrollIntoView({block: "center"}); loadEcon.done = 1; }   // 第一次打开时滚到今天
+  }).catch(() => { $("econBody").innerHTML = '<p class="note">还没有数据：等下一次后台运行后显示。</p>'; });
+}
 const todayNY = () => new Date().toLocaleDateString("en-CA", {timeZone:"America/New_York"});
 const money = v => (v < 0 ? "-$" : "$") + Math.abs(v).toLocaleString("en-US", {maximumFractionDigits:0});
 const sgn = v => (v > 0 ? "+" : "") + v.toFixed(2);
@@ -1726,7 +1747,7 @@ function loadView(v){
   if (v === "screen") loadScreen();
   if (v === "sector") loadSector("sectors"); if (v === "uoa") loadUoa(); if (v === "earn") loadEarn(); if (v === "ins") loadIns(); if (v === "div") loadDiv(); if (v === "vol") loadVol();
   if (v === "theme") loadSector("themes");
-  if (v === "hold") loadHold(); if (v === "digest") loadDigest();
+  if (v === "hold") loadHold(); if (v === "digest") loadDigest(); if (v === "cal") loadEcon();
 }
 const curView = () => (document.querySelector(".view.on") || {}).id?.slice(2);
 setInterval(() => { if (!document.hidden) loadView(curView()); }, 5 * 60 * 1000);   // 网页开着、看得见时每 5 分钟自动更新当前页面
@@ -1739,7 +1760,6 @@ function showView(v){
   document.querySelectorAll("#side button").forEach(b => b.classList.toggle("on", b.dataset.view === v));
   if (v === "stock") drawChart();
   loadView(v);
-  if (v === "cal" && !loaded.cal) widget("cal", "events", {colorTheme:"light", isTransparent:true, width:"100%", height:"100%", locale:"zh_CN", importanceFilter:"-1,0,1", countryFilter:"us"});
   loaded[v] = true;
   if (document.querySelector(`#side button[data-view="${v}"]`)) try { sessionStorage.setItem("view", v); } catch(e){}   // 记住当前页面，F5 刷新后回到这里
 }
