@@ -203,6 +203,33 @@ def save_chart(key, obj):
     with open(f"charts/{key}.json", "w", encoding="utf-8") as f:
         json.dump(obj, f, ensure_ascii=False)
 
+DIX_URL = "https://squeezemetrics.com/monitor/static/DIX.csv"
+
+def dix():
+    """SqueezeMetrics 公开的 DIX（暗池指数）/ GEX（期权伽马敞口）日数据：每 3 小时最多下载一次，存 dix.json
+       DIX = 标普 500 成分股场外成交里被标为卖空的比例（按成交额加权）；做市商常先卖空来接散户买单，所以 DIX 高 = 买盘多"""
+    import io, requests
+    now = pd.Timestamp.now(tz=TZ)
+    old = {}
+    try:
+        with open("dix.json", encoding="utf-8") as f: old = json.load(f)
+    except Exception: pass
+    if old.get("fetched") and (now - pd.Timestamp(old["fetched"])).total_seconds() < 3 * 3600: return old
+    r = requests.get(DIX_URL, headers={"User-Agent": "Mozilla/5.0"}, timeout=30)
+    r.raise_for_status()
+    df = pd.read_csv(io.StringIO(r.text))
+    df.columns = [str(c).strip().lower() for c in df.columns]
+    if "dix" not in df.columns or "date" not in df.columns: raise ValueError("DIX 文件格式变了：" + ",".join(df.columns))
+    df = df.dropna(subset=["dix"]).tail(130)
+    x = df["dix"].astype(float); x = x * 100 if x.max() <= 1.5 else x      # 文件里是小数（0.47）就换成百分比
+    g = df["gex"].astype(float) if "gex" in df.columns else None
+    out = {"fetched": now.isoformat(), "date": str(df["date"].iloc[-1])[:10], "dix": round(float(x.iloc[-1]), 1),
+           "avg20": round(float(x.tail(20).mean()), 1), "chg": round(float(x.iloc[-1] - x.iloc[-2]), 1),
+           "gex": round(float(g.iloc[-1]) / 1e9, 2) if g is not None else None,
+           "hist": [[str(d)[:10], round(float(v), 1)] for d, v in zip(df["date"].tail(60), x.tail(60))]}
+    with open("dix.json", "w", encoding="utf-8") as f: json.dump(out, f)
+    return out
+
 if __name__ == "__main__":
     os.makedirs("charts", exist_ok=True)
     now = pd.Timestamp.now(tz=TZ)
@@ -297,6 +324,11 @@ if __name__ == "__main__":
             save_chart("VIX", {"t": "VIX", "name": "VIX恐慌指数", "nobbi": True, **pack(v)})
         except Exception as e:
             print("失败: ^VIX", e)
+        try:
+            dx = dix()
+            if dx: out["dix"] = dx
+        except Exception as e:
+            print("失败: DIX", type(e).__name__, e)
 
     # 清理过期的 K 线文件：从关注 / 选股里移除的股票，旧文件还留在 charts/，网页点代码会打开这份旧数据（如停在 12-08 的 TSLA）
     #   最后一根日线早于 10 天前的删掉；删掉后点代码会改为打开 TradingView 的实时图
