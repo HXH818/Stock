@@ -125,7 +125,9 @@ def main():
     force = os.environ.get("FORCE") == "true"
     hm = now.hour * 60 + now.minute
     final = hm >= 17 * 60 or hm < 9 * 60 + 30 or now.weekday() >= 5   # 收盘后 / 开盘前 / 周末 = 收盘数据
-    ran = prev.get("run_date") == today
+    # 今天已跑过的时段：盘中 = 12:30 以后跑过；收盘 = 17:00 以后跑过（开盘前手动跑的那次用的是昨天收盘数据，不算今天）
+    run_hm = prev.get("run_hm", 0) if prev.get("run_date") == today else -1
+    ran = run_hm >= 17 * 60 if hm >= 17 * 60 else run_hm >= 12 * 60 + 30
 
     # 基本面：凌晨 3–6 点刷新（最重的任务，错开交易时段）
     #   全部刷新：没有数据、口径版本变了、手动要求、或距上次全部刷新 ≥ 15 天
@@ -166,7 +168,7 @@ def main():
     if not force:
         if now.weekday() >= 5 or hm < 12 * 60 + 30:   # 周末、中午 12:30 以前不跑
             print("选股：现在不需要运行"); return
-        if (final and ran and prev.get("final")) or (not final and ran):
+        if ran:
             print("选股：这一次已经运行过了"); return
 
     members = sp500()
@@ -220,7 +222,7 @@ def main():
                                   **({"v": [int(v) for v in vol]} if vol is not None and vol.sum() > 0 else {})})
 
     n_above = sum(1 for v in tech.values() if v["bull"])
-    out = {"run_date": today, "final": final, "asof": close.index[-1].strftime("%Y-%m-%d"),
+    out = {"run_date": today, "run_hm": hm, "final": final, "asof": close.index[-1].strftime("%Y-%m-%d"),
            "updated": now.strftime("%Y-%m-%d %H:%M") + " 美东", "fund_date": fund["date"],
            "breadth": {"above": n_above, "total": len(tech), "pct": round(n_above / max(len(tech), 1) * 100, 1)},
            "rules": RULES, "rows": rows}
