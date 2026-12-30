@@ -1232,11 +1232,10 @@ function loadEcon(){
       g.parts.push(r); g.parts.sort((a, b) => kind(a.en) === "环比" ? -1 : kind(b.en) === "环比" ? 1 : 0);
     });
     const rows = list.map(r => {
-      const now = r.d === today, k = r.parts.map(p => kind(p.en)).join(" / ");
+      const k = r.parts.map(p => kind(p.en)).join(" / ");
       const v = f => r.parts.every(p => p[f] == null) ? "—" : r.parts.map(p => p[f] == null ? "—" : p[f] + (p.u || "")).join(" / ");
-      const st = now ? ' style="color:#c62828;font-weight:600"' : "";
-      return `<tr${st}><td>${r.d.slice(5)} 周${WK[new Date(r.d + "T12:00:00Z").getUTCDay()]}${now ? "（今天）" : ""}</td><td>${r.tm}</td>
-        <td title="${r.en}">${r.cn}${k ? `<small style="margin-left:4px;color:${now ? "#c62828" : "#888"}">${k}</small>` : ""}${r.p ? `<small style="margin-left:4px;color:#aaa">${r.p}</small>` : ""}</td>
+      return `<tr><td>${r.d.slice(5)} 周${WK[new Date(r.d + "T12:00:00Z").getUTCDay()]}</td><td>${r.tm}</td>
+        <td title="${r.en}">${r.cn}${k ? `<small style="margin-left:4px;color:#888">${k}</small>` : ""}${r.p ? `<small style="margin-left:4px;color:#aaa">${r.p}</small>` : ""}</td>
         <td>${v("exp")}</td><td>${v("last")}</td><td><b>${v("act")}</b></td></tr>`; }).join("");
     $("econBody").innerHTML = list.length ? `<table class="sc eco"><thead><tr><th>日期</th><th>时间</th><th>事件</th><th>预期</th><th>前值</th><th>实际</th></tr></thead><tbody>${rows}</tbody></table>`
       : '<p class="note">未来一个月没有重要数据。</p>';
