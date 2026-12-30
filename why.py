@@ -42,7 +42,7 @@ def etf_pct(etf, day=None):
     i = len(c) - 1 if day is None else (ds.index(day) if day in ds else -1)
     return round((c[i] / c[i - 1] - 1) * 100, 2) if i >= 1 else None
 
-VER = 2                                                     # 改了查法就加 1：以前存的原因会重新补查
+VER = 3                                                     # 改了查法就加 1：以前存的原因会重新补查
 
 GENERIC = {"the", "first", "american", "united", "general", "national", "international", "global", "new", "group", "holdings",
            "inc", "corp", "corporation", "company", "co", "ltd", "plc", "trust", "bancorp", "financial", "energy", "capital"}
@@ -56,12 +56,30 @@ def about(text, t, kw):
     """标题或摘要里提到代码（独立的词，大写）或公司名关键词"""
     return bool(re.search(r"(?<![A-Za-z])\$?" + re.escape(t) + r"(?![A-Za-z])", text or "")) or bool(kw and kw in (text or "").lower())
 
+IDX_RE = [(re.compile(r"S&P\s*500", re.I), "标普500"), (re.compile(r"MidCap\s*400|S&P\s*400", re.I), "标普400"),
+          (re.compile(r"SmallCap\s*600|S&P\s*600", re.I), "标普600"), (re.compile(r"Nasdaq[-\s]?100", re.I), "纳指100")]
+ADD_RE = re.compile(r"\b(join|joins|joining|added|add|addition|inclusion|included|include|enter|enters|replace|replaces)\b", re.I)
+DEL_RE = re.compile(r"\b(remove|removed|removal|deletion|deleted|drop|dropped|leave|leaves|exit|exits)\b", re.I)
+
+def index_news(texts, t="", kw=""):
+    """资讯里宣布的指数调整（比维基百科名单更新早：名单要等生效日才改）：返回如"宣布加入标普600"，没有返回空
+       一条标题讲好几家（"Flex Set to Join S&P 500; IonQ to Join S&P MidCap 400"）：只看提到这家公司的那一段"""
+    for x in texts:
+        segs = [g for g in re.split(r"[;；]", x) if not t or about(g, t, kw)]
+        x = segs[0] if segs else x
+        idx = next((n for r, n in IDX_RE if r.search(x)), None)
+        if not idx: continue
+        if ADD_RE.search(x): return "宣布加入" + idx
+        if DEL_RE.search(x): return "宣布移出" + idx
+    return ""
+
 def news(t, since, until=None, name=""):
     """雅虎新闻标题：since ~ until（时间戳）之间、并且标题或摘要里提到这家公司的，最多 3 条。新旧两种返回格式都认
        雅虎会混进"相关报道"（比如别家公司的新闻），所以要求提到代码或公司名
        雅虎只给最近十几条：补查以前的日子时，新闻多的股票可能已经找不到当天的标题"""
     tk, kw = keys(t, name)
     out = []
+    news.idx = ""
     for n in (yf.Ticker(t).news or [])[:15]:
         c = n.get("content") or n
         title = c.get("title")
@@ -73,6 +91,7 @@ def news(t, since, until=None, name=""):
         src = (c.get("provider") or {}).get("displayName") or c.get("publisher") or ""
         if title and url and ts and ts >= since and (until is None or ts <= until) and about(title + " " + (c.get("summary") or ""), tk, kw):
             out.append({"title": title, "url": url, "src": src, "ts": int(ts)})
+            if not news.idx: news.idx = index_news([title], tk, kw)        # 提到这家公司、又提到指数加入/移出的标题
     return sorted(out, key=lambda x: -x["ts"])[:3]
 
 class Sec:
@@ -154,6 +173,7 @@ def annotate(rows, today, prev_day, past=False, sec=None):
         t, w = r["t"], {"tags": []}
         try:
             w["news"] = news(t, since, until, r.get("name", ""))
+            if news.idx: w["tags"].insert(0, news.idx)
             if w["news"]: w["tags"].append(f"新闻 {len(w['news'])} 条")
         except Exception as e: print("放量原因：新闻失败", t, type(e).__name__)
         try:

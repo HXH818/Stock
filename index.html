@@ -279,7 +279,7 @@
         放量倍数：成交量 ÷ 前 20 个交易日平均每天的成交量 ｜ 两次扫描都要求平时每天成交额 ≥ 500 万美元<br>
         开盘扫描：倍数 ≥ 0.75，且现价比昨收涨跌 ≥ 2.5%<br>
         收盘扫描：倍数 ≥ 2.5，且当天成交额 ≥ 2000 万美元 ｜ 下面另列之前 5 个交易日（全天的量）<br>
-        原因线索：最后一列"资讯"点开看详情；成交额最大的 20 只自动查资讯（新闻）、SEC 8-K 公告、板块联动、指数调整（标普 500/400/600、纳指 100）、内部人买入和期权异动，只是线索、不是结论<br>
+        原因线索：最后一列"资讯"点开看详情；成交额最大的 20 只自动查资讯（新闻）、SEC 8-K 公告、板块联动、指数调整（标普 500/400/600、纳指 100；资讯里宣布的标"宣布加入/移出"，生效当天标"加入/移出"）、内部人买入和期权异动，只是线索、不是结论<br>
         更新时间：交易日 10:00 开盘扫描一次、16:30 收盘扫描一次，中间不更新<br>
         免责声明：仅为个人观点，不构成投资建议</p>
     </div>
@@ -823,7 +823,7 @@ const whyCell = w => {
   const n = x => `<sup style="font-size:10px;margin-left:1px">${x}条</sup>`;
   const parts = [...((w.news || []).length ? ["资讯" + n(w.news.length)] : []), ...((w.sec || []).length ? ["公告" + n(w.sec.length)] : []),
                  ...(w.tags || []).filter(t => !/^(新闻|8-K|评级|目标价)/.test(t)).map(t => {
-                   const m = t.match(/^(加入|移出)(标普\d+|纳指100)$/) || t.match(/^标普\d+→(\d+)$/);   // 指数调整：指数名 + 右上角"加入/移出"
+                   const m = t.match(/^(宣布加入|宣布移出|加入|移出)(标普\d+|纳指100)$/) || t.match(/^标普\d+→(\d+)$/);   // 指数调整：指数名 + 右上角"加入/移出"
                    if (m) return m[2] ? `${m[2]}<sup style="font-size:10px;margin-left:1px">${m[1]}</sup>` : `标普${m[1]}<sup style="font-size:10px;margin-left:1px">加入</sup>`;
                    return esc(whyShort(t)); })];
   return `<a style="cursor:pointer;color:#2962ff" title="${esc((w.tags || []).join("；"))}（点击展开详情）" onclick="const d=this.closest('tr').nextElementSibling;d.hidden=!d.hidden">${parts.slice(0, 3).join(" ") + (parts.length > 3 ? " 等" : "")}</a>`;
