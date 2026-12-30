@@ -23,6 +23,8 @@ jobs:
   update:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"   # 不生成 __pycache__（Python 的缓存文件，没用，不要提交进仓库）
     steps:
       - uses: actions/checkout@v5
         with:
@@ -51,6 +53,7 @@ jobs:
         run: |
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
+          git rm -r -q --ignore-unmatch __pycache__ && rm -rf __pycache__   # 以前提交进去的缓存文件从仓库里删掉（只删这个缓存文件夹）
           git add -A
           git commit -m "update BBI data" || { echo "no change"; exit 0; }
           # 推送失败（期间仓库被改过）就重试 3 次；数据文件冲突时以这次刚算好的为准（-X theirs）
