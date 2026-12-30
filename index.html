@@ -274,11 +274,13 @@
     </div>
     <div class="view" id="v-vol">
       <h2 class="hh" style="margin:0 4px 2px"><small id="volUpd" style="margin-left:0;color:#111"></small></h2>
+      <div id="extBody"></div>
       <div id="volBody"><p class="note">加载中…</p></div>
       <p class="note" style="line-height:1.9">扫描范围：标普1500（标普500 + 标普400 + 标普600）+ 其他市值 ≥ 20 亿美元的美国公司 + 持仓/关注<br>
         放量倍数：成交量 ÷ 前 20 个交易日平均每天的成交量 ｜ 两次扫描都要求平时每天成交额 ≥ 500 万美元<br>
         开盘扫描：倍数 ≥ 0.75，且现价比昨收涨跌 ≥ 2.5%<br>
         收盘扫描：倍数 ≥ 2.5，且当天成交额 ≥ 2000 万美元 ｜ 下面另列之前 5 个交易日（全天的量）<br>
+        盘前盘后：盘前 9:00 后扫 4:00–9:00（主名单），盘后 20:00 后扫 16:00–20:00（预警）｜ 成交 ≥ 自己平时同一时段 3 倍或 ≥ 20 日平均全天 5%，均价涨跌 ≥ 3%，至少 10 根有成交的 5 分钟线，成交额 ≥ 200 万美元（标普600、中大盘 ≥ 100 万）<br>
         原因线索：最后一列"资讯"点开看详情；成交额最大的 20 只自动查资讯（新闻）、SEC 8-K 公告、板块联动、指数调整（标普 500/400/600、纳指 100；资讯里宣布的标"宣布加入/移出"，生效当天标"加入/移出"）、内部人买入和期权异动，只是线索、不是结论<br>
         更新时间：交易日 10:00 开盘扫描一次、16:30 收盘扫描一次，中间不更新<br>
         免责声明：仅为个人观点，不构成投资建议</p>
@@ -828,7 +830,7 @@ const whyCell = w => {
                    return esc(whyShort(t)); })];
   return `<a style="cursor:pointer;color:#2962ff" title="${esc((w.tags || []).join("；"))}（点击展开详情）" onclick="const d=this.closest('tr').nextElementSibling;d.hidden=!d.hidden">${parts.slice(0, 3).join(" ") + (parts.length > 3 ? " 等" : "")}</a>`;
 };
-function whyRow(w){
+function whyRow(w, cols = 11){
   if (!whyHas(w)) return "";
   const chip = t => `<span style="display:inline-block;margin:0 6px 2px 0;padding:0 6px;border-radius:4px;background:#eef3ff;color:#2962ff">${esc(t.replace(/^新闻/, "资讯"))}</span>`;
   const tm = ts => new Date(ts * 1000).toLocaleString("zh-CN", {timeZone: "America/New_York", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit"});
@@ -836,9 +838,32 @@ function whyRow(w){
     ...(w.news || []).map(n => `<div>📰 <a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a> <span style="color:#999">${esc(n.src)} · ${tm(n.ts)}</span></div>`),
     ...(w.sec || []).map(f => `<div>📄 <a href="${esc(f.url)}" target="_blank" rel="noopener">8-K（${f.date.slice(5)}）${esc((f.items || []).join("、") || "公告")}</a></div>`),
   ].join("");
-  return `<tr class="whyr" hidden><td colspan="11" style="text-align:left;padding:4px 10px 8px;font-size:12px;line-height:1.8;background:#fafbff">${(w.tags || []).filter(t => !/^(评级|目标价)/.test(t)).map(chip).join("")}${det}</td></tr>`;
+  return `<tr class="whyr" hidden><td colspan="${cols}" style="text-align:left;padding:4px 10px 8px;font-size:12px;line-height:1.8;background:#fafbff">${(w.tags || []).filter(t => !/^(评级|目标价)/.test(t)).map(chip).join("")}${det}</td></tr>`;
+}
+const big = v => v >= 1e9 ? (v / 1e9).toFixed(2) + "B" : v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e3 ? Math.round(v / 1e3) + "K" : v;   // 成交量 / 成交额简写
+const wk = ds => "周" + "日一二三四五六"[new Date(ds + "T12:00").getDay()];
+// 盘前 / 盘后异动（ext.json）：盘前是主名单放前面，盘后是"今晚谁出事了"的预警；按成交额排序，只显示前 15 只，其余折叠
+async function loadExt(){
+  const e = await fetch("ext.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).catch(() => null);
+  const age = x => x && x.ts ? (Date.now() - Date.parse(x.ts)) / 36e5 : 1e9;
+  const blk = (x, title, note, maxH) => {
+    if (!x || age(x) > maxH) return "";
+    const head = `<div class="edate">${title}<small>${x.date.slice(5)} ${wk(x.date)} · ${note} · 扫描 ${x.n} 家</small></div>`;
+    if (x.closed) return head + '<p class="note" style="margin:6px 4px">休市。</p>';
+    if (!x.rows.length) return head + '<p class="note" style="margin:6px 4px">没有异动的股票。</p>';
+    const tr = r => `<tr><td><a onclick="openChart('${r.t}')" title="${esc(r.name)}">${r.t}</a></td><td>$${r.vwap}</td>
+      <td class="${r.pct > 0 ? "bull" : "bear"}">${r.pct > 0 ? "+" : ""}${r.pct}%</td><td>${big(r.vol)}</td><td>${r.share}%</td>
+      <td style="font-weight:600">${r.own ? r.own + "倍" : "—"}</td><td>$${big(r.dollar)}</td><td>${catTag(r.cats[0], r.t)}</td><td>${whyCell(r.why)}</td></tr>${whyRow(r.why, 9)}`;
+    const tbl = rs => `<table class="sc etab earnt extt"><thead><tr><th>代码</th><th title="这段时间的成交量加权均价">均价</th><th title="均价比参考收盘价">涨跌%</th><th>成交量</th>
+      <th title="占 20 日平均全天成交">占全天</th><th title="比自己前几天同一时段的平均">比平时</th><th>成交额</th><th>类别</th><th>资讯</th></tr></thead><tbody>${rs.map(tr).join("")}</tbody></table>`;
+    const more = x.rows.slice(15);
+    return head + tbl(x.rows.slice(0, 15)) + (more.length ? `<details style="margin:4px"><summary style="cursor:pointer;color:#888;font-size:13px">展开其余 ${more.length} 只</summary>${tbl(more)}</details>` : "");
+  };
+  $("extBody").innerHTML = e ? blk(e.pre, "盘前异动", "4:00–9:00，主名单", 12) + blk(e.post, "盘后异动", "16:00–20:00，预警：量小、价格仅供参考", 20) : "";
+  evenCols([...document.querySelectorAll("#extBody table.extt")]);
 }
 async function loadVol(){
+  loadExt();
   const d = await fetch("vol.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).catch(() => null);
   if (!d) { $("volBody").innerHTML = '<p class="note">还没有数据：下一个交易日盘中后台更新时会自动生成。</p>'; return; }
   // 周末留下的"休市"数据，到了工作日开盘扫描（10:00 那次运行）之前不算今天休市
@@ -847,7 +872,6 @@ async function loadVol(){
   // 之前那次扫描的结果不算"今天"，放进下面的历史里；历史一共只留 5 个交易日
   const hist = [...(old && !d.closed ? [{date: d.date, rows: d.rows, open: d.intraday}] : []), ...(d.days || [])].slice(0, 5);
   $("volUpd").textContent = d.updated + (pre ? "（今天 10:00 开盘扫描）" : d.closed ? "（今天休市）" : d.intraday ? "（开盘扫描，只有开盘约半小时的量）" : "（收盘扫描，全天的量）") + " ｜ 检查 " + d.n + " 家";
-  const big = v => v >= 1e9 ? (v / 1e9).toFixed(2) + "B" : v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e3 ? Math.round(v / 1e3) + "K" : v;
   const list = (rs, c) => rs.length ? rs.slice(0, 12).map(r => `<a onclick="openChart('${r.t}')" style="color:${c}">${r.t}</a>`).join("、") + (rs.length > 12 ? ` 等 ${rs.length} 家` : "") : "无";
   const section = (rs, empty) => {
     const up = rs.filter(r => r.pct > 0), dn = rs.filter(r => r.pct < 0);
@@ -861,7 +885,6 @@ async function loadVol(){
       (rs.length ? `<table class="sc etab earnt volt"><thead><tr><th>代码</th><th>现价</th><th>52周位置</th><th>涨跌%</th><th>成交量</th><th title="前 20 个交易日平均每天的成交量">20日均值</th><th>倍数</th><th>成交额</th><th>日线</th><th>类别</th><th title="放量原因线索（点开看详情），只是线索、不是结论">资讯</th></tr></thead><tbody>${rows}</tbody></table>`
         : `<p class="note" style="margin:6px 4px">${empty}</p>`);
   };
-  const wk = ds => "周" + "日一二三四五六"[new Date(ds + "T12:00").getDay()];
   // 特殊日子：这些天很多股票一起放量，和个股消息无关（遇到假日顺延的情况没算）
   const special = ds => { const x = new Date(ds + "T12:00"), m = x.getMonth() + 1, dd = x.getDate(), out = [];
     if (x.getDay() !== 5) return "";

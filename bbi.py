@@ -322,6 +322,7 @@ if __name__ == "__main__":
     status.run("期权", mod("options"))           # 指数期权仓位（SPX/SPY、NDX/QQQ），写入 options.json
     status.run("期权异动", mod("uoa"))           # 期权异动扫描，写入 uoa.json
     status.run("放量异动", mod("vol"))           # 成交量异常（每个工作日开盘后、收盘后各扫一次），写入 vol.json
+    status.run("盘前盘后", mod("ext"))           # 盘前（9:00 后）、盘后（20:00 后）异动，写入 ext.json
     status.run("财报", mod("earnings"))          # 财报日历（每天一次），写入 earnings.json
     status.run("内部交易", mod("insider"))       # 内部交易，写入 insider.json
     status.run("信号共振", mod("cross"))         # 把上面各页面的结果合起来（最后运行），写入 cross.json
