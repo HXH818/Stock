@@ -7,7 +7,6 @@
 #   季度到期 / 指数调整日的放量不算（那天很多股票一起放量，和个股无关）
 # 另外：EMA5 上穿 BBI（日线，最近 1 个交易日），范围和价格背离一样（已保存日线的：指数、板块、赛道、持仓/关注、智能选股）
 import json
-import os
 import pandas as pd
 
 TZ = "America/New_York"
@@ -87,7 +86,6 @@ def last_day():
 
 def main():
     now = pd.Timestamp.now(tz=TZ)
-    today = now.strftime("%Y-%m-%d")
     td = trade_days()
     start = td[-WIN] if len(td) >= WIN else (now - pd.Timedelta(days=7)).strftime("%Y-%m-%d")
     sig, info = {}, {}                        # 代码 → {信号种类: {d 方向, date, txt}}；代码 → 名称、类别、BBI

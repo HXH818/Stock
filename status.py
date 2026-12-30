@@ -25,6 +25,13 @@ def mark(name, ok, err=None):
     s["run"] = now
     with open(FILE, "w", encoding="utf-8") as f: json.dump(s, f, ensure_ascii=False, indent=1)
 
+def drop(name):
+    """删掉已经停用的模块的状态"""
+    s = _load()
+    if name in s.get("mods", {}):
+        del s["mods"][name]
+        with open(FILE, "w", encoding="utf-8") as f: json.dump(s, f, ensure_ascii=False, indent=1)
+
 def run(name, fn):
     """运行一个模块：成功记 ok，出错记失败（不影响后面的模块）"""
     try:
