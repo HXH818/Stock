@@ -21,7 +21,8 @@ MIN_DOLLAR, MIN_DOLLAR_SMALL = 2e6, 1e6
 SMALL = {"标普600", "中大盘"}
 WIN = {"pre": ("04:00", "09:00"), "post": ("16:00", "20:00")}
 EARN_RE = re.compile(r"\b(earnings|results|quarter|Q[1-4]|EPS|revenue|guidance)\b", re.I)
-DIAG = ["AVAH", "IONQ"]
+DIAG = ["AVAH", "IONQ", "NVDA"]
+VER = 2                        # 改了代码就加 1：今天这个时段会重新扫一次
 
 def save(path, obj):
     with open(path, "w", encoding="utf-8") as f: json.dump(obj, f, ensure_ascii=False)
@@ -68,6 +69,15 @@ def scan(sess, today):
         return {"date": today, "closed": True, "rows": [], "n": len(tks) - 1}
     daily = frames(tks, period="2mo", interval="1d")
     rows, diag = [], {}
+    cnt = {"intr": len(intr), "daily": len(daily), "bars_today": 0, "passed_vol": 0, "passed_pct": 0}   # 诊断：每一步还剩多少家
+    for t in DIAG:
+        k = intr.get(t)
+        diag[t] = {"has_intr": k is not None, "has_daily": t in daily,
+                   "first": str(k.index[0]) if k is not None and len(k) else None, "last": str(k.index[-1]) if k is not None and len(k) else None,
+                   "daily_last": str(daily[t].index[-1])[:10] if t in daily else None}
+        if k is not None:
+            for x in sorted({y for y in k.index.tz_convert(TZ).strftime("%Y-%m-%d")}):
+                diag[t][x] = dict(zip(("vol", "bars", "vwap"), stats(window(k, x, sess))))
     for t in tks:
         if t == "SPY" or t not in intr or t not in daily: continue
         k, d = intr[t], daily[t]
@@ -82,21 +92,22 @@ def scan(sess, today):
         avg20 = float(past_d.mean()) if len(past_d) else 0
         days = sorted({x for x in k.index.tz_convert(TZ).strftime("%Y-%m-%d")} - {today})
         prev = [stats(window(k, x, sess))[0] for x in days]
-        if t in DIAG:
-            diag[t] = {x: dict(zip(("vol", "bars", "vwap"), stats(window(k, x, sess)))) for x in days + [today]}
         v, bars, vwap = stats(window(k, today, sess))
+        if bars: cnt["bars_today"] += 1
         if not v or not vwap or not ref or not avg20: continue
         own = v / (sum(prev) / len(prev)) if len(prev) >= 3 and sum(prev) > 0 else None
         share, pct, dollar = v / avg20, (vwap / ref - 1) * 100, v * vwap
         ok_vol = (own is not None and own >= OWN_X) or share >= SHARE
+        if ok_vol: cnt["passed_vol"] += 1
+        if ok_vol and abs(pct) >= PCT: cnt["passed_pct"] += 1
         floor = MIN_DOLLAR_SMALL if cats.get(t) and set(cats[t]) & SMALL else MIN_DOLLAR
         if ok_vol and abs(pct) >= PCT and bars >= MIN_BARS and dollar >= floor:
             rows.append({"t": t, "name": names.get(t, t), "cats": cats[t], "vwap": round(vwap, 2), "ref": round(ref, 2),
                          "pct": round(pct, 2), "vol": int(v), "share": round(share * 100, 1),
                          "own": round(own, 1) if own else None, "dollar": round(dollar), "bars": bars})
     rows.sort(key=lambda r: -r["dollar"])
-    save("ext_diag.json", {"sess": sess, "date": today, **diag})
-    return {"date": today, "closed": False, "rows": rows, "n": len(tks) - 1}
+    save("ext_diag.json", {"sess": sess, "date": today, "count": cnt, **diag})
+    return {"date": today, "closed": False, "rows": rows, "n": len(tks) - 1, "count": cnt}
 
 def reasons(rows, sess, today):
     """放量原因线索（why.py）+ 单独标出"财报"""
@@ -121,11 +132,11 @@ def main():
     st = load("ext.json", {})
     if now.weekday() >= 5: print("盘前盘后：周末不扫描"); return
     sess = "post" if hm >= 20 * 60 else "pre" if 9 * 60 <= hm < 16 * 60 else ""
-    if not sess or (st.get(sess) or {}).get("date") == today:
+    if not sess or ((st.get(sess) or {}).get("date") == today and (st.get(sess) or {}).get("ver") == VER):
         print("盘前盘后：这次不需要扫描"); return
     out = scan(sess, today)
     reasons(out["rows"], sess, today)
-    out["updated"] = now.strftime("%Y-%m-%d %H:%M") + " 美东"; out["ts"] = now.isoformat()
+    out["updated"] = now.strftime("%Y-%m-%d %H:%M") + " 美东"; out["ts"] = now.isoformat(); out["ver"] = VER
     st[sess] = out
     save("ext.json", st)
     with open("ext_log.jsonl", "a", encoding="utf-8") as f:
