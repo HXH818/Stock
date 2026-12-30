@@ -78,7 +78,8 @@ def state(fr):
     if len(c) < 24: return None
     b = sum(sum(c[-k:]) / k for k in (3, 6, 12, 24)) / 4
     out = {"bull": c[-1] > b, "pct": round((c[-1] / b - 1) * 100, 2),
-           "hi52": round((c[-1] / max(h[-252:]) - 1) * 100, 1), "lo52": round((c[-1] / min(l[-252:]) - 1) * 100, 1)}
+           "hi52": round((c[-1] / max(h[-252:]) - 1) * 100, 1),
+           "lo52": round((c[-1] / min((x for x in l[-252:] if x > 0), default=c[-1]) - 1) * 100, 1)}   # 低点跳过 0（坏数据）
     if len(c) >= S:
         dif, dea = macd(c)
         up, k = dif[-1] > dea[-1], 0

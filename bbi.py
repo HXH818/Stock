@@ -102,6 +102,14 @@ def ohlc(tk, period, interval, key=None, prepost=False):
     k = k[["Open", "High", "Low", "Close"] + (["Volume"] if "Volume" in k else [])].dropna(subset=["Open", "High", "Low", "Close"])   # 成交量一起保存（网页 K 线下方可选显示）
     if k.index.tz is not None:
         k.index = k.index.tz_convert(TZ)
+    bad = (k[["Open", "High", "Low"]] <= 0).any(axis=1)   # 雅虎偶尔给期货当天的日线开 / 高 / 低 = 0（只有收盘价）：用收盘价补，避免画出到 0 的长影线、算 52 周低点时除以 0
+    if bad.any():
+        print("开高低为 0，用收盘价补:", key or tk, list(k.index[bad].strftime("%Y-%m-%d %H:%M")))
+        k = k.copy()
+        o = k["Open"].where(k["Open"] > 0, k["Close"])
+        k.loc[bad, "High"] = pd.concat([k["High"].where(k["High"] > 0), o, k["Close"]], axis=1).max(axis=1)[bad]
+        k.loc[bad, "Low"] = pd.concat([k["Low"].where(k["Low"] > 0), o, k["Close"]], axis=1).min(axis=1)[bad]
+        k.loc[bad, "Open"] = o[bad]
     if interval == "1d" and key:
         k = patch_daily(k, key)
         k = fill_from_hourly(tk, k, key)
