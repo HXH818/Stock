@@ -1739,7 +1739,7 @@ function showView(v){
   document.querySelectorAll("#side button").forEach(b => b.classList.toggle("on", b.dataset.view === v));
   if (v === "stock") drawChart();
   loadView(v);
-  if (v === "cal" && !loaded.cal) widget("cal", "events", {colorTheme:"light", isTransparent:true, width:"100%", height:"100%", locale:"zh_CN", importanceFilter:"0,1", countryFilter:"us"});
+  if (v === "cal" && !loaded.cal) widget("cal", "events", {colorTheme:"light", isTransparent:true, width:"100%", height:"100%", locale:"zh_CN", importanceFilter:"-1,0,1", countryFilter:"us"});
   loaded[v] = true;
   if (document.querySelector(`#side button[data-view="${v}"]`)) try { sessionStorage.setItem("view", v); } catch(e){}   // 记住当前页面，F5 刷新后回到这里
 }
