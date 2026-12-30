@@ -263,12 +263,12 @@
     <div class="view" id="v-uoa">
       <h2 class="hh" style="margin:0 4px 2px"><small id="uoaUpd" style="margin-left:0;color:#111"></small></h2>
       <div id="uoaBody"><p class="note">加载中…</p></div>
-      <p class="note" style="line-height:1.9">扫描范围：24 只大盘股 + 持仓/关注，60 天内到期<br>
-        异动条件：成交量 ≥ 5 倍原持仓（或原持仓 &lt; 100 张、成交 ≥ 500 张），金额 ≥ 25 万美元，虚值 ≥ 2%<br>
+      <p class="note" style="line-height:1.9">扫描范围：24 只大盘股 + 持仓/关注，30–120 天到期（一个月以内的太便宜，多是对冲或买彩票；愿意付时间价值的才有真观点）<br>
+        异动条件：成交量 ≥ 5 倍原持仓（或原持仓 &lt; 100 张、成交 ≥ 500 张），金额 ≥ 25 万美元，行权价在"预期波动"以内（平值隐含波动率 × √(剩余天数÷365)，最少 5%、最多 20%；深度虚值多是买彩票），股价 ≥ 20 美元的只看整数行权价<br>
         异动倍数：成交张数 ÷ 原持仓张数（原持仓为前一交易日）<br>
-        推测方向：买Call、卖Put = 偏多；买Put、卖Call = 偏空（按最后一笔成交价靠近卖价还是买价推测，仅供参考）<br>
+        推测方向：只有主动买入（最后一笔成交贴近卖价）才算——买Call = 偏多，买Put = 偏空；主动卖出或看不出买卖的不算方向（只根据最后一笔，仅供参考）<br>
         成交暴增：这只股票的期权总成交是前 20 个交易日平均的 3 倍以上，且 ≥ 2 万张<br>
-        标记说明：🔁 = 最近 3 次扫描里至少 2 天出现异动 ｜ ★ = 持仓或关注<br>
+        标记说明：🔁 = 最近 3 次扫描里至少 2 天同一方向 ｜ ⚡ = 股票当天也同方向放量 ｜ ★ = 持仓或关注<br>
         更新时间：交易日 9:45–17:30 约每小时扫描一次，16:15 收盘后再补一次，延迟约 15 分钟<br>
         免责声明：仅为个人观点，不构成投资建议</p>
     </div>
@@ -379,7 +379,7 @@
     <div class="view" id="v-digest">
       <div id="digest"><p class="note">加载中…</p></div>
       <p class="note" style="line-height:1.9">信号共振：最近 5 个交易日同一只股票出现 2 种以上信号，同一种信号多次只算最新一次<br>
-        多空方向：内部人买入 = 多 ｜ 放量上涨 / 下跌 = 多 / 空（期权到期、指数调整日的放量不算）｜ 期权异动买Call、卖Put = 多，买Put、卖Call = 空 ｜ 底背离 / 顶背离 = 多 / 空<br>
+        多空方向：内部人买入 = 多 ｜ 放量上涨 / 下跌 = 多 / 空（期权到期、指数调整日的放量不算）｜ 期权异动主动买Call = 多，主动买Put = 空 ｜ 底背离 / 顶背离 = 多 / 空<br>
         均线上穿：EMA5 在最新收完的日线从下方穿到 BBI 上方（范围同价格背离），最多显示 8 只，百分比 = 现价离 BBI<br>
         各框说明：各页面最新的几条，点标题打开对应页面，点代码打开 K 线图<br>
         更新时间：交易日 9:30–16:30 每 30 分钟更新一次，16:30 收盘扫描后是当天完整的汇总<br>
@@ -765,8 +765,8 @@ async function loadDigest(){
   const buys = pb.filter(b => b.filed === pb.reduce((m, x) => x.filed > m ? x.filed : m, ""));
   const iItems = buys.sort((a, b) => b.value - a.value).slice(0, 5).map(b => [tk(b.t), insRole(b), insBig(b) ? `<b style="color:#0b7a4b;font-size:calc(1em + 1px)">${insUsd(b.value)}</b>` : insUsd(b.value)]);
   const sc = {};
-  for (const r of (uo && uo.rows) || []) { if (r.side !== "buy" && r.side !== "sell") continue;
-    const bull = (r.type === "call") === (r.side === "buy"); (sc[r.t] = sc[r.t] || [0, 0])[bull ? 0 : 1] += r.prem || 0; }
+  for (const r of (uo && uo.rows) || []) { if (r.side !== "buy") continue;   // 只有主动买入才算方向
+    const bull = r.type === "call"; (sc[r.t] = sc[r.t] || [0, 0])[bull ? 0 : 1] += r.prem || 0; }
   const uItems = Object.entries(sc).filter(([, [a, b]]) => a !== b).sort((x, y) => Math.max(...y[1]) - Math.max(...x[1])).slice(0, 5)
     .map(([t, [a, b]]) => [tk(t), `<span style="color:${col(a > b ? "多" : "空")}">偏${a > b ? "多" : "空"}</span>`, usdWan(Math.max(a, b))]);
   const up = (cr && cr.ema_up) || [];
@@ -943,8 +943,8 @@ function insToggle(ev, t){                                   // 点这家公司�
 /* 期权异动（uoa.json） */
 const UOA_COLS = [["t","代码"],["type","Call·Put"],["strike","行权价"],["exp","到期日"],["dte","剩余天数"],["vol","成交张数"],["oi","原持仓"],["x","倍数"],["otm","离现价"],["prem","金额"],["dir","推测方向"],["st","状态"]];
 let uoaData = null, uoaSort = ["x", -1];
-/* 方向要看 买/卖 + Call/Put：买Call、卖Put = 偏多；买Put、卖Call = 偏空；买卖不确定 = 方向不明 */
-const uoaDir = r => !r.side ? 0 : (r.type === "call") === (r.side === "buy") ? 1 : -1;
+/* 只有主动买入才算方向：主动买 Call = 偏多，主动买 Put = 偏空；主动卖出或看不出买卖 = 方向不明 */
+const uoaDir = r => r.side !== "buy" ? 0 : r.type === "call" ? 1 : -1;
 const wan = v => v >= 1e8 ? (v / 1e8).toFixed(1) + "亿" : v >= 1e4 ? (v / 1e4).toFixed(1) + "万" : String(v);
 function renderUoa(){
   const d = uoaData, [k, dir] = uoaSort, info = Object.fromEntries(d.summary.map(s => [s.t, s]));
@@ -959,10 +959,12 @@ function renderUoa(){
     // 期权成交暴增：这只股票今天的期权总成交是平时的 3 倍以上（≥ 2 万张）
     + (d.surge ? `<div class="breadth" style="line-height:1.8">期权成交暴增：<b>${d.surge.length ? d.surge.map(x => `<a onclick="openChart('${x.t}')">${x.t}</a> <span style="font-weight:400">${wan(x.vol)}张（平时 ${wan(x.avg)}，<b style="color:#f7a600">${x.x} 倍</b>）</span>`).join("　") : "无"}</b></div>` : "");
   const cell = (r, c) => {
-    if (c === "t") return `<a onclick="openChart('${r.t}')">${r.t}</a>${star(r.t)}${info[r.t] && info[r.t].rep ? " 🔁" : ""}`;
+    if (c === "t") return `<a onclick="openChart('${r.t}')">${r.t}</a>${star(r.t)}${info[r.t] && info[r.t].rep ? ' <span title="最近 3 次扫描里至少 2 天同一方向">🔁</span>' : ""}${info[r.t] && info[r.t].volsame ? ' <span title="股票当天也同方向放量">⚡</span>' : ""}`;
     if (c === "type") return `<b>${r.type === "call" ? "Call" : "Put"}</b>`;
-    if (c === "dir") { const x = uoaDir(r), sd = r.side === "buy" ? "买入" : r.side === "sell" ? "卖出" : "";   // 买入 Call / 卖出 Put = 偏多；买入 Put / 卖出 Call = 偏空
-      return x > 0 ? `<span style="color:#333">${sd}·</span><b class="bull">偏多</b>` : x < 0 ? `<span style="color:#333">${sd}·</span><b class="bear">偏空</b>` : '<span style="color:#aaa" title="成交价在买卖价中间，看不出买还是卖">不明</span>'; }
+    if (c === "dir") { const x = uoaDir(r);   // 主动买 Call = 偏多；主动买 Put = 偏空；主动卖出 / 看不出 = 不算方向
+      return x > 0 ? '<span style="color:#333">主动买·</span><b class="bull">偏多</b>' : x < 0 ? '<span style="color:#333">主动买·</span><b class="bear">偏空</b>'
+        : r.side === "sell" ? '<span style="color:#aaa" title="贴近买价成交：主动卖出（可能是平仓或卖期权收租），不算方向">主动卖·不算</span>'
+        : '<span style="color:#aaa" title="成交价在买卖价中间，看不出买还是卖">不明</span>'; }
     if (c === "strike") return kpx(r.strike);
     if (c === "exp") return r.exp.slice(5);
     if (c === "vol" || c === "oi") return r[c].toLocaleString("en-US");

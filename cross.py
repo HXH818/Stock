@@ -123,8 +123,8 @@ def main():
     if ud and pd.Timestamp(ud).weekday() < 5:
         score = {}
         for r in u.get("rows", []):
-            if r.get("side") not in ("buy", "sell"): continue
-            bull = (r["type"] == "call") == (r["side"] == "buy")
+            if r.get("side") != "buy": continue          # 只有主动买入才算方向：买 Call 偏多、买 Put 偏空
+            bull = r["type"] == "call"
             score.setdefault(r["t"], [0, 0])[0 if bull else 1] += r.get("prem") or 0
         hist.setdefault("uoa", {})[ud] = {t: ("多" if a > b else "空", round(max(a, b))) for t, (a, b) in score.items() if a != b}
     td = set(trade_days())                      # 只留真正的交易日（以前留下的 12-25 圣诞节这类休市日记录会把同一笔异动算两天）
