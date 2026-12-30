@@ -679,7 +679,7 @@ async function loadEarn(){
   $("earnBody").innerHTML = `<div class="breadth">检查 ${d.n} 家 ｜ 未来 30 天有财报 ${d.rows.length} 家</div>` + (Object.keys(byDay).length ? Object.entries(byDay).map(([day, rs]) => {
     const dt = new Date(day + "T12:00:00"), ten = rs.some(r => r.tentative);
     return `<div class="edate">${day.slice(5)} 周${WEEK[dt.getDay()]}<small>${rs.length} 家${ten ? " · 部分待定" : ""}</small></div>
-      <table class="sc etab earnt"><colgroup><col style="width:5.7%"><col style="width:9.7%"><col style="width:18.3%"><col style="width:8.0%"><col style="width:8.6%"><col style="width:13.7%"><col style="width:8.2%"><col style="width:8.7%"><col style="width:9.7%"><col style="width:9.4%"></colgroup><thead>${head}</thead><tbody>${rs.map(r => { const s = st[r.t];
+      <table class="sc etab earnt eart"><thead>${head}</thead><tbody>${rs.map(r => { const s = st[r.t];
         return `<tr><td>${r.when || "—"}</td><td><a onclick="openChart('${r.t}')">${r.t}</a>${r.tentative ? ' <span class="ecat">待定</span>' : ""}</td>
           <td>${r.name}</td><td>${SEC[r.sector] || r.sector}</td><td>${mc(r.mcap)}</td><td>${r.cats.map(c => catTag(c, r.t)).join("")}</td>
           <td>${r.eps == null ? "—" : "$" + r.eps.toFixed(2)}</td><td>${yi(r.rev)}</td>
@@ -687,6 +687,7 @@ async function loadEarn(){
               : s ? `<span class="${s.bull ? "bull" : "bear"}">${s.bull ? "▲" : "▼"} ${s.pct > 0 ? "+" : ""}${s.pct}%</span>` : "—"}</td>
           <td>${r.hi52_pct == null ? "—" : r.hi52_pct >= -0.05 ? '<span class="bull">新高</span>' : `<span style="color:${r.hi52_pct > -10 ? "#333" : r.hi52_pct > -25 ? "#f7a600" : "#ef5350"}">${r.hi52_pct}%</span>`}</td></tr>`; }).join("")}</tbody></table>`;
   }).join("") : '<p class="note">未来 30 天没有符合条件的公司发财报。</p>');
+  evenCols([...document.querySelectorAll("#earnBody table.eart")]);   // 各列按内容宽度、多出的空间平均分；几张表一起算，上下对齐
 }
 
 /* MACD 背离（div.json）：底背离、顶背离两张表，最近确认的在前 */
