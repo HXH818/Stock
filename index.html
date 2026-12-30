@@ -504,7 +504,7 @@ const dixLine = x => {
 /* VIX 半圆仪表：四个区域各占 45°，区间内线性 */
 const VZ = [[10,15,"平静","#089981"],[15,20,"正常","#7d8fa3"],[20,30,"紧张","#f7a600"],[30,50,"恐慌","#f23645"]];
 /* 通用半圆仪表：zones = [[下限,上限,名称,颜色],...]；默认各区域平分 180°、区间内线性；
-   opt.linear = 整个表盘按数值线性（各区域按实际宽度占角度）；opt.mark = 在弧上画一个参考标记（如 20 日均值） */
+   opt.linear = 整个表盘按数值线性（各区域按实际宽度占角度） */
 function gauge(title, zones, v, big, sub, opt = {}){
   const n = zones.length, w = 180 / n, cx=170, cy=178, r=120, P = (deg, rr) => [cx + rr*Math.cos(deg*Math.PI/180), cy - rr*Math.sin(deg*Math.PI/180)];
   const lo = zones[0][0], hi = zones[n-1][1];
@@ -522,30 +522,27 @@ function gauge(title, zones, v, big, sub, opt = {}){
       <text font-size="12" font-weight="600" fill="#fff" letter-spacing="6" dy="4"><textPath href="#g${uid}${i}" startOffset="50%" text-anchor="middle">${z[2]}</textPath></text>`; }).join("");
   const ticks = [lo, ...zones.map(z => z[1])].map(t => { const [x,y] = P(A(t), r+22);
     return `<text x="${x}" y="${y+4}" font-size="12" fill="#999" text-anchor="middle">${t}</text>`; }).join("");
-  const mark = opt.mark == null ? "" : (m => { const [ax,ay] = P(m, r-15), [bx,by] = P(m, r+15), [tx,ty] = P(m, r-27);
-    return `<line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="#333" stroke-width="3"/>
-      <text x="${tx}" y="${ty+4}" font-size="11" fill="#333" text-anchor="middle">${opt.markLabel || ""}</text>`; })(A(opt.mark));
   const ang = A(v), z = zones[Math.max(0, zones.findIndex(z => Math.max(lo, Math.min(hi, v)) <= z[1]))];
   const [nx,ny] = P(ang, r-30), [b1x,b1y] = P(ang+90,6), [b2x,b2y] = P(ang-90,6);
-  return `<svg viewBox="0 0 340 256">
+  return `<svg viewBox="0 0 340 248">
     <text x="${cx}" y="17" font-size="16" fill="#333" text-anchor="middle" font-weight="600">${title}</text>
-    ${arcs}${names}${ticks}${mark}
+    ${arcs}${names}${ticks}
     <polygon points="${nx},${ny} ${b1x},${b1y} ${b2x},${b2y}" fill="${z[3]}"/>
     <circle cx="${cx}" cy="${cy}" r="9" fill="${z[3]}"/><circle cx="${cx}" cy="${cy}" r="3" fill="#fff"/>
-    <text x="${cx}" y="${cy+46}" font-size="34" font-weight="700" fill="${z[3]}" text-anchor="middle">${big}</text>
-    <text x="${cx}" y="${cy+68}" font-size="16" fill="${z[3]}" text-anchor="middle">${sub} · ${z[2]}</text>
+    <text x="${cx}" y="${cy+38}" font-size="22" font-weight="700" fill="${z[3]}" text-anchor="middle">${big}</text>
+    <text x="${cx}" y="${cy+60}" font-size="16" fill="${z[3]}" text-anchor="middle">${sub} · ${z[2]}</text>
   </svg>`;
 }
 function vixGauge(x){
   const up = x.chg >= 0;
   return gauge("VIX恐慌指数", VZ, x.value, x.value, `${up ? "▲ +" : "▼ "}${x.pct}%`);
 }
-/* DIX：≤ 40% 偏空、40–45% 中性、≥ 45% 偏多，表盘 37–50% 按数值线性，黑色短线 = 20 日均值；GEX（十亿美元）：负 = 波动放大，正 = 减震器（压波动） */
+/* DIX：≤ 40% 偏空、40–45% 中性、≥ 45% 偏多，表盘 37–50% 按数值线性；GEX（十亿美元）：负 = 波动放大，正 = 减震器（压波动） */
 const DZ = [[37,40,"偏空","#f23645"],[40,45,"中性","#7d8fa3"],[45,50,"偏多","#089981"]];
 const GZ = [[-5,0,"放大器","#f23645"],[0,10,"减震器","#089981"]];
 function dixGauge(x){
   const up = x.chg >= 0;
-  return gauge("DIX暗池指数", DZ, x.dix, x.dix + "%", `${up ? "▲ +" : "▼ "}${x.chg}%`, {linear: true, mark: x.avg20, markLabel: "均"});
+  return gauge("DIX暗池指数", DZ, x.dix, x.dix + "%", `${up ? "▲ +" : "▼ "}${x.chg}%`, {linear: true});
 }
 function gexGauge(x){
   return gauge("GEX伽马敞口", GZ, x.gex, (x.gex >= 0 ? "+$" : "−$") + Math.abs(x.gex) + "B", `数据 ${x.date.slice(5)}`);
