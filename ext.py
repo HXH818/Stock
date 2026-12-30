@@ -19,10 +19,10 @@ from earnings import load, TZ
 OWN_X, SHARE, PCT, MIN_BARS = 3.0, 0.05, 3.0, 10
 MIN_DOLLAR, MIN_DOLLAR_SMALL = 2e6, 1e6
 SMALL = {"标普600", "中大盘"}
-WIN = {"pre": ("04:00", "09:00"), "post": ("16:00", "20:00")}
+WIN = {"pre": ("04:00", "09:00"), "post": ("16:05", "20:00")}   # 盘后从 16:05 起：16:00 那根是收盘集合竞价，量很大但不是盘后交易
 EARN_RE = re.compile(r"\b(earnings|results|quarter|Q[1-4]|EPS|revenue|guidance)\b", re.I)
 DIAG = ["AVAH", "IONQ", "NVDA"]
-VER = 2                        # 改了代码就加 1：今天这个时段会重新扫一次
+VER = 3                        # 改了代码就加 1：今天这个时段会重新扫一次
 
 def save(path, obj):
     with open(path, "w", encoding="utf-8") as f: json.dump(obj, f, ensure_ascii=False)
@@ -77,7 +77,14 @@ def scan(sess, today):
                    "daily_last": str(daily[t].index[-1])[:10] if t in daily else None}
         if k is not None:
             for x in sorted({y for y in k.index.tz_convert(TZ).strftime("%Y-%m-%d")}):
-                diag[t][x] = dict(zip(("vol", "bars", "vwap"), stats(window(k, x, sess))))
+                w = window(k, x, sess)
+                diag[t][x] = {**dict(zip(("vol", "bars", "vwap"), stats(w))), "price_bars": int(w["Close"].notna().sum())}
+        try:                                                  # 对照：1 分钟线（雅虎 5 分钟线的盘前盘后成交量可能是 0）
+            m = yf.Ticker(t).history(period="5d", interval="1m", prepost=True)[["Close", "Volume"]].dropna()
+            diag[t]["1m"] = {x: {**dict(zip(("vol", "bars", "vwap"), stats(window(m, x, sess)))), "price_bars": len(window(m, x, sess))}
+                             for x in sorted({y for y in m.index.tz_convert(TZ).strftime("%Y-%m-%d")})}
+        except Exception as e:
+            diag[t]["1m"] = "失败 " + type(e).__name__
     for t in tks:
         if t == "SPY" or t not in intr or t not in daily: continue
         k, d = intr[t], daily[t]
