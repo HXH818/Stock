@@ -88,8 +88,9 @@
   .ou{font-size:12px;color:#888;margin:8px 6px 4px}
   table.ot{width:calc(100% - 12px);margin:0 6px;border-collapse:collapse;font-size:12px} table.ot td{padding:3px 4px;border-bottom:1px solid #f3f4f6;white-space:nowrap} table.ot td:nth-child(n+3){text-align:right}
   .note{color:#888;font-size:12px;margin:12px 4px}
-  .vixbox{display:flex;justify-content:center;margin:0 0 6px}
-  .vixbox svg{width:260px;height:auto}
+  .vixbox{display:flex;justify-content:center;gap:0 16px;margin:0 0 6px}
+  .vixbox > div{flex:0 1 260px;min-width:0}
+  .vixbox svg{width:100%;height:auto;display:block}
   .hh small{font-size:12px;color:#888;font-weight:400;margin-left:8px}
   .breadth{font-size:13px;margin:2px 4px 8px}
   .breadth b{font-size:15px}
@@ -497,39 +498,59 @@ const dixLine = x => !x || x.dix == null ? "" : (([t, c]) => `<span title="暗�
   x.dix >= 45 ? ["偏多", "#26a69a"] : x.dix <= 40 ? ["偏空", "#ef5350"] : ["中性", "#888"]);
 /* VIX 半圆仪表：四个区域各占 45°，区间内线性 */
 const VZ = [[10,15,"平静","#089981"],[15,20,"正常","#7d8fa3"],[20,30,"紧张","#f7a600"],[30,50,"恐慌","#f23645"]];
-function vixAngle(v){
-  v = Math.max(10, Math.min(50, v));
-  const i = VZ.findIndex(z => v <= z[1]);
-  const [a,b] = VZ[i];
-  return 180 - 45 * (i + (v - a) / (b - a));
-}
-function vixGauge(x){
-  const cx=170, cy=178, r=120, P = (deg, rr) => [cx + rr*Math.cos(deg*Math.PI/180), cy - rr*Math.sin(deg*Math.PI/180)];
-  const arcs = VZ.map((z,i) => {
-    const a0 = 180 - 45*i - 1, a1 = 180 - 45*(i+1) + 1, [x0,y0] = P(a0,r), [x1,y1] = P(a1,r);
+/* 通用半圆仪表：zones = [[下限,上限,名称,颜色],...]；默认各区域平分 180°、区间内线性；
+   opt.linear = 整个表盘按数值线性（各区域按实际宽度占角度）；opt.mark = 在弧上画一个参考标记（如 20 日均值） */
+function gauge(title, zones, v, big, sub, subColor, opt = {}){
+  const n = zones.length, w = 180 / n, cx=170, cy=178, r=120, P = (deg, rr) => [cx + rr*Math.cos(deg*Math.PI/180), cy - rr*Math.sin(deg*Math.PI/180)];
+  const lo = zones[0][0], hi = zones[n-1][1];
+  const A = x => { const c = Math.max(lo, Math.min(hi, x));   // 数值 → 角度（180° 在左端）
+    if (opt.linear) return 180 - 180 * (c - lo) / (hi - lo);
+    const i = Math.max(0, zones.findIndex(z => c <= z[1])); return 180 - w * (i + (c - zones[i][0]) / (zones[i][1] - zones[i][0])); };
+  const uid = Math.random().toString(36).slice(2, 7);
+  const arcs = zones.map(z => {
+    const [x0,y0] = P(A(z[0]) - 1, r), [x1,y1] = P(A(z[1]) + 1, r);
     return `<path d="M${x0} ${y0} A${r} ${r} 0 0 1 ${x1} ${y1}" stroke="${z[3]}" stroke-width="24" fill="none"/>`;
   }).join("");
-  const names = VZ.map((z,i) => {   // 文字沿弧线排布，居中在各自色带内
-    const [x0,y0] = P(180-45*i-4, r), [x1,y1] = P(180-45*(i+1)+4, r);
-    return `<path id="vz${i}" d="M${x0} ${y0} A${r} ${r} 0 0 1 ${x1} ${y1}" fill="none"/>
-      <text font-size="12" font-weight="600" fill="#fff" letter-spacing="6" dy="4"><textPath href="#vz${i}" startOffset="50%" text-anchor="middle">${z[2]}</textPath></text>`; }).join("");
-  const ticks = [10,15,20,30,50].map((t,i) => { const [x,y] = P(180-45*i, r+22);
+  const names = zones.map((z,i) => {   // 文字沿弧线排布，居中在各自色带内
+    const [x0,y0] = P(A(z[0])-4, r), [x1,y1] = P(A(z[1])+4, r);
+    return `<path id="g${uid}${i}" d="M${x0} ${y0} A${r} ${r} 0 0 1 ${x1} ${y1}" fill="none"/>
+      <text font-size="12" font-weight="600" fill="#fff" letter-spacing="6" dy="4"><textPath href="#g${uid}${i}" startOffset="50%" text-anchor="middle">${z[2]}</textPath></text>`; }).join("");
+  const ticks = [lo, ...zones.map(z => z[1])].map(t => { const [x,y] = P(A(t), r+22);
     return `<text x="${x}" y="${y+4}" font-size="11" fill="#999" text-anchor="middle">${t}</text>`; }).join("");
-  const ang = vixAngle(x.value), [nx,ny] = P(ang, r-30), [b1x,b1y] = P(ang+90,6), [b2x,b2y] = P(ang-90,6);
-  const z = VZ.find(z => x.value <= z[1]) || VZ[3], up = x.chg >= 0;
+  const mark = opt.mark == null ? "" : (m => { const [ax,ay] = P(m, r-15), [bx,by] = P(m, r+15), [tx,ty] = P(m, r-27);
+    return `<line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="#333" stroke-width="3"/>
+      <text x="${tx}" y="${ty+4}" font-size="11" fill="#333" text-anchor="middle">${opt.markLabel || ""}</text>`; })(A(opt.mark));
+  const ang = A(v), z = zones[Math.max(0, zones.findIndex(z => Math.max(lo, Math.min(hi, v)) <= z[1]))];
+  const [nx,ny] = P(ang, r-30), [b1x,b1y] = P(ang+90,6), [b2x,b2y] = P(ang-90,6);
   return `<svg viewBox="0 0 340 250">
-    <text x="${cx}" y="16" font-size="14" fill="#333" text-anchor="middle" font-weight="600">VIX恐慌指数</text>
-    ${arcs}${names}${ticks}
+    <text x="${cx}" y="16" font-size="14" fill="#333" text-anchor="middle" font-weight="600">${title}</text>
+    ${arcs}${names}${ticks}${mark}
     <polygon points="${nx},${ny} ${b1x},${b1y} ${b2x},${b2y}" fill="#333"/>
     <circle cx="${cx}" cy="${cy}" r="9" fill="#333"/><circle cx="${cx}" cy="${cy}" r="3" fill="#fff"/>
-    <text x="${cx}" y="${cy+44}" font-size="30" font-weight="700" fill="${z[3]}" text-anchor="middle">${x.value}</text>
-    <text x="${cx}" y="${cy+66}" font-size="13" fill="${up ? "#f23645" : "#089981"}" text-anchor="middle">${up ? "▲ +" : "▼ "}${x.chg}（${up ? "+" : ""}${x.pct}%）· ${z[2]}</text>
+    <text x="${cx}" y="${cy+44}" font-size="30" font-weight="700" fill="${z[3]}" text-anchor="middle">${big}</text>
+    <text x="${cx}" y="${cy+66}" font-size="13" fill="${subColor || "#666"}" text-anchor="middle">${sub} · ${z[2]}</text>
   </svg>`;
+}
+function vixGauge(x){
+  const up = x.chg >= 0;
+  return gauge("VIX恐慌指数", VZ, x.value, x.value, `${up ? "▲ +" : "▼ "}${x.chg}（${up ? "+" : ""}${x.pct}%）`, up ? "#f23645" : "#089981");
+}
+/* DIX：≤ 40% 偏空、40–45% 中性、≥ 45% 偏多，表盘 37–50% 按数值线性，黑色短线 = 20 日均值；GEX（十亿美元）：负 = 波动放大，正 = 减震 */
+const DZ = [[37,40,"偏空","#f23645"],[40,45,"中性","#7d8fa3"],[45,50,"偏多","#089981"]];
+const GZ = [[-5,0,"放大","#f23645"],[0,10,"减震","#089981"]];
+function dixGauge(x){
+  const up = x.chg >= 0;
+  return gauge("DIX暗池指数", DZ, x.dix, x.dix + "%", `${up ? "▲ +" : "▼ "}${x.chg} · 20日均值 ${x.avg20}%`, up ? "#089981" : "#f23645", {linear: true, mark: x.avg20, markLabel: "均"});
+}
+function gexGauge(x){
+  return gauge("GEX伽马敞口", GZ, x.gex, (x.gex >= 0 ? "+$" : "−$") + Math.abs(x.gex) + "B", `数据 ${x.date.slice(5)}`);
 }
 function loadBBI(){
   fetch("data.json?t=" + Date.now()).then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => {
     $("upd").textContent = d.updated;
-    if (d.vix){ $("vix").innerHTML = `<div style="display:flex;flex-direction:column;align-items:center">${vixGauge(d.vix)}${d.dix ? `<div style="font-size:13px;margin-top:4px">${dixLine(d.dix)}</div>` : ""}</div>`; $("vix").onclick = () => openChart("VIX"); }
+    $("vix").innerHTML = (d.vix ? `<div class="clickable" onclick="openChart('VIX')" title="点击查看 VIX 图表">${vixGauge(d.vix)}</div>` : "")
+      + (d.dix && d.dix.dix != null ? `<div title="暗池指数：标普 500 场外成交里被标为卖空的比例，越高 = 买盘越多">${dixGauge(d.dix)}</div>` : "")
+      + (d.dix && d.dix.gex != null ? `<div title="期权做市商的伽马敞口：正 = 涨了卖跌了买，压波动；负 = 追涨杀跌，放大波动">${gexGauge(d.dix)}</div>` : "");
     $("bbiCards").innerHTML = d.items.map(it => `<div class="box clickable" onclick="openChart('${it.key || ""}')" title="点击查看图表"><h3>${it.name}</h3>
       ${bbiRow("日线", it.d1, "天")}${bbiRow("4H", it.h4, "根")}</div>`).join("");
     loadOpt();
