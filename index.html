@@ -493,9 +493,14 @@ function bbiRow(label, r, unit){
       <div class="val ${r.bull ? "bull" : "bear"}">${r.pct > 0 ? "+" : ""}${r.pct}%</div></div>
     <div class="sub">现价 ${r.close} · BBI ${r.bbi} · 已持续 ${r.bars} ${unit}</div></div>`;
 }
-/* DIX 暗池指数一行：≥ 45% 偏多（绿）、≤ 40% 偏空（红）、中间中性；附 20 日均值和 GEX */
-const dixLine = x => !x || x.dix == null ? "" : (([t, c]) => `<span title="暗池指数：标普 500 场外成交里被标为卖空的比例，越高 = 买盘越多（数据 ${x.date}）">DIX <b style="color:${c}">${x.dix}%</b>（<b style="color:${c}">${t}</b>）· 20日均值 ${x.avg20}%${x.gex != null ? ` · GEX $${x.gex}B` : ""}</span>`)(
-  x.dix >= 45 ? ["偏多", "#26a69a"] : x.dix <= 40 ? ["偏空", "#ef5350"] : ["中性", "#888"]);
+/* 今日汇总里的 DIX / GEX 两行：颜色和分区跟仪表盘一致（DZ / GZ） */
+const zoneOf = (zones, v) => zones.find(z => v <= z[1]) || zones[zones.length - 1];
+const dixLine = x => {
+  if (!x || x.dix == null) return "";
+  const d = zoneOf(DZ, x.dix), g = x.gex != null ? zoneOf(GZ, x.gex) : null;
+  return `<span title="暗池指数：标普 500 场外成交里被标为卖空的比例，越高 = 买盘越多（数据 ${x.date}）">DIX: <b style="color:${d[3]}">${x.dix}% · ${d[2]}</b></span>`
+    + (g ? `<span style="color:#ccc;margin:0 10px">|</span><span title="期权做市商的伽马敞口：正 = 压波动，负 = 放大波动（数据 ${x.date}）">GEX: <b style="color:${g[3]}">${x.gex >= 0 ? "+$" : "−$"}${Math.abs(x.gex)}B · ${g[2]}</b></span>` : "");
+};
 /* VIX 半圆仪表：四个区域各占 45°，区间内线性 */
 const VZ = [[10,15,"平静","#089981"],[15,20,"正常","#7d8fa3"],[20,30,"紧张","#f7a600"],[30,50,"恐慌","#f23645"]];
 /* 通用半圆仪表：zones = [[下限,上限,名称,颜色],...]；默认各区域平分 180°、区间内线性；
@@ -533,11 +538,11 @@ function gauge(title, zones, v, big, sub, opt = {}){
 }
 function vixGauge(x){
   const up = x.chg >= 0;
-  return gauge("VIX恐慌指数", VZ, x.value, x.value, `${up ? "▲ +" : "▼ "}${x.chg}（${up ? "+" : ""}${x.pct}%）`);
+  return gauge("VIX恐慌指数", VZ, x.value, x.value, `${up ? "▲ +" : "▼ "}${x.pct}%`);
 }
-/* DIX：≤ 40% 偏空、40–45% 中性、≥ 45% 偏多，表盘 37–50% 按数值线性，黑色短线 = 20 日均值；GEX（十亿美元）：负 = 波动放大，正 = 减震 */
+/* DIX：≤ 40% 偏空、40–45% 中性、≥ 45% 偏多，表盘 37–50% 按数值线性，黑色短线 = 20 日均值；GEX（十亿美元）：负 = 波动放大，正 = 减震器（压波动） */
 const DZ = [[37,40,"偏空","#f23645"],[40,45,"中性","#7d8fa3"],[45,50,"偏多","#089981"]];
-const GZ = [[-5,0,"放大","#f23645"],[0,10,"减震","#089981"]];
+const GZ = [[-5,0,"放大器","#f23645"],[0,10,"减震器","#089981"]];
 function dixGauge(x){
   const up = x.chg >= 0;
   return gauge("DIX暗池指数", DZ, x.dix, x.dix + "%", `${up ? "▲ +" : "▼ "}${x.chg}%`, {linear: true, mark: x.avg20, markLabel: "均"});
@@ -766,7 +771,7 @@ async function loadDigest(){
   const dir = (x, u) => x ? `<b class="${x.bull ? "bull" : "bear"}">${x.bull ? "偏多" : "偏空"}</b><span>${x.pct > 0 ? "+" : ""}${x.pct}%</span><span>${x.bars} ${u}</span>` : "<span>—</span><span></span><span></span>";
   let h = `<h2 class="hh" style="margin:0 4px 2px"><small style="margin-left:0;color:#111">${dt ? dt.updated : ""}</small></h2>`;
   if (dt) h += `<div class="box" style="font-size:14px;line-height:2"><h3 ${go("home")}>大盘指数</h3>
-    ${dt.vix ? (z => `VIX <b style="color:${z[3]}">${dt.vix.value}</b>（<span class="${dt.vix.chg > 0 ? "bear" : "bull"}">${dt.vix.chg > 0 ? "+" : ""}${dt.vix.pct}%</span>）<b style="color:${z[3]}">${z[2]}</b><br>`)(VZ.find(z => dt.vix.value <= z[1]) || VZ[3]) : ""}${dt.dix ? dixLine(dt.dix) + "<br>" : ""}
+    ${dt.vix ? (z => `VIX: <b style="color:${z[3]}">${dt.vix.value} · ${z[2]}</b>${dt.dix ? '<span style="color:#ccc;margin:0 10px">|</span>' : "<br>"}`)(VZ.find(z => dt.vix.value <= z[1]) || VZ[3]) : ""}${dt.dix ? dixLine(dt.dix) + "<br>" : ""}
     <div style="display:inline-grid;grid-template-columns:repeat(10,max-content);column-gap:14px">${dt.items.map(it =>
       `<span>${it.name}:</span><span>日线</span>${dir(it.d1, "天")}<span style="color:#ccc">|</span><span>4H</span>${dir(it.h4, "根")}`).join("")}</div></div>`;
   h += `<div class="edate">信号共振<small>最近 5 个交易日同一只股票出现 2 种以上信号${cr ? " ｜ " + cr.updated : ""}</small></div>`;
