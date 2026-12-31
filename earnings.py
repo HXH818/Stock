@@ -10,6 +10,7 @@
 import io
 import json
 import os
+import re
 import requests
 import pandas as pd
 import yfinance as yf
@@ -62,18 +63,22 @@ def ndx100(today):
     if old.get("date") == today and old.get("members"): return old
     try:
         html = requests.get("https://en.wikipedia.org/wiki/Nasdaq-100", headers={"User-Agent": "Mozilla/5.0"}, timeout=30).text
+        seen = []
         for t in pd.read_html(io.StringIO(html)):
-            col = {str(c).strip().lower(): c for c in t.columns}
-            sym = col.get("ticker") or col.get("symbol")
+            # 列名可能带脚注（Ticker[12]）或是两层表头：只要列名里有 ticker / symbol 就算
+            sym = next((c for c in t.columns if re.search(r"ticker|symbol", " ".join(map(str, c)) if isinstance(c, tuple) else str(c), re.I)), None)
             if sym is None: continue
-            ms = sorted({str(x).strip().upper().replace(".", "-") for x in t[sym]})
+            ms = sorted({str(x).strip().upper().replace(".", "-") for x in t[sym] if re.fullmatch(r"[A-Za-z][A-Za-z.\-]{0,5}", str(x).strip())})
+            seen.append(len(ms))
             if 95 <= len(ms) <= 106:
                 out = {"date": today, "members": ms}
                 with open("ndx100.json", "w", encoding="utf-8") as f: json.dump(out, f)
+                if os.path.exists("ndx100_err.json"): os.remove("ndx100_err.json")
                 return out
-        raise ValueError("没找到成分股表，或数量不对")
+        raise ValueError(f"没找到成分股表，或数量不对（找到的代码列数量：{seen}）")
     except Exception as e:
         print("纳指100：维基百科读取失败，改用上一次的名单:", e)
+        with open("ndx100_err.json", "w", encoding="utf-8") as f: json.dump({"date": today, "err": f"{type(e).__name__}: {e}"[:300]}, f, ensure_ascii=False)   # 留个记录方便排查
         return old
 
 def tracked():
