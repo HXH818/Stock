@@ -1,1 +1,1 @@
-{"date": "2026-12-31", "err": "ValueError: 没找到成分股表，或数量不对（找到的代码列数量：[]）"}
+{"date": "2026-12-31", "err": "ValueError: 没找到成分股表，或数量不对（网页 229422 字；各表：11行:0,1 | 2行:Category,All-Time Hig,All-Time Hig | 41行:Year,Closing leve,Change in In,Change in In | 31行:Milestone (c,Date of Reco,Trading Days | 3行:Milestone (c,Date of Reco,Trading Days | 1行:vteList of N,vteList of N | 4行:vteNasdaq, I,vteNasdaq, I,vteNasdaq,"}
