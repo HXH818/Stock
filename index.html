@@ -688,7 +688,7 @@ function loadScreen(){
   fetch("screen.json?t=" + Date.now()).then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => {
     scData = d;
     $("scUpd").innerHTML = d.updated + (d.final === false ? '<span class="runtag" style="color:#f7a600;border:1px solid #f7a600">盘中预览 · 未收盘</span>'
-      : '<span class="runtag" style="color:#888;border:1px solid #ccc">收盘数据</span>');
+      : `<span class="runtag" style="color:#888;border:1px solid #ccc">${d.asof && !d.updated.startsWith(d.asof) ? d.asof.slice(5) + " " : ""}收盘数据</span>`);   // 休市日 / 周末重跑时标出数据是哪天收盘的
     renderScreen();
   }).catch(() => { $("scBody").innerHTML = '<p class="note">还没有选股数据：请到 Actions → Update BBI → Run workflow，勾选“立即运行选股”后运行一次。</p>'; });
 }
@@ -882,8 +882,9 @@ async function loadVol(){
   $("volUpd").textContent = d.updated + (pre ? "（今天 10:00 开盘扫描）" : d.closed ? "（今天休市）" : d.intraday ? "（开盘扫描，只有开盘约半小时的量）" : "（收盘扫描，全天的量）") + " ｜ 检查 " + d.n + " 家";
   const list = (rs, c) => rs.length ? rs.slice(0, 12).map(r => `<a onclick="openChart('${r.t}')" style="color:${c}">${r.t}</a>`).join("、") + (rs.length > 12 ? ` 等 ${rs.length} 家` : "") : "无";
   const section = (rs, empty) => {
-    const up = rs.filter(r => r.pct > 0), dn = rs.filter(r => r.pct < 0);
-    const rows = rs.map(r => { const b = r.bbi, c = r.cats.includes("持仓/关注") && catTag("持仓/关注", r.t) ? "持仓/关注" : r.cats[0];
+    const byX = (a, b) => b.x - a.x;                     // 上涨在前、下跌在后，各自按倍数从高到低
+    const up = rs.filter(r => r.pct > 0).sort(byX), dn = rs.filter(r => r.pct < 0).sort(byX);
+    const rows = [...up, ...dn, ...rs.filter(r => !(r.pct > 0) && !(r.pct < 0))].map(r => { const b = r.bbi, c = r.cats.includes("持仓/关注") && catTag("持仓/关注", r.t) ? "持仓/关注" : r.cats[0];
       return `<tr><td><a onclick="openChart('${r.t}')" title="${r.name}">${r.t}</a></td>
         <td>$${r.last}</td><td>${rng52(r.last, r.hi52, r.lo52)}</td><td class="${r.pct > 0 ? "bull" : r.pct < 0 ? "bear" : ""}">${r.pct > 0 ? "+" : ""}${r.pct}%</td>
         <td>${big(r.vol)}</td><td>${big(r.avg)}</td><td style="font-weight:600">${r.x}倍</td><td>$${big(r.dollar)}</td>
