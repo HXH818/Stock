@@ -57,33 +57,49 @@ def sp1000(today):
         with open("sp1000.json", "w", encoding="utf-8") as f: json.dump(out, f, ensure_ascii=False)
     return out
 
+def _ndx_nasdaq():
+    """纳斯达克官网的成分股接口（JSON）"""
+    r = requests.get("https://api.nasdaq.com/api/quote/list-type/nasdaq100", timeout=30,
+                     headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36",
+                              "Accept": "application/json, text/plain, */*", "Origin": "https://www.nasdaq.com", "Referer": "https://www.nasdaq.com/"})
+    r.raise_for_status()
+    rows = ((r.json().get("data") or {}).get("data") or {}).get("rows") or []
+    return sorted({str(x.get("symbol", "")).strip().upper().replace(".", "-") for x in rows if x.get("symbol")})
+
+
+def _ndx_wiki():
+    """维基百科（2026 年底这页已经没有成分股表了，留着备用）"""
+    html = requests.get("https://en.wikipedia.org/wiki/Nasdaq-100", headers={"User-Agent": "Mozilla/5.0"}, timeout=30).text
+    best = []
+    for t in pd.read_html(io.StringIO(html)):
+        name = lambda c: " ".join(map(str, c)) if isinstance(c, tuple) else str(c)
+        sym = next((c for c in t.columns if re.search(r"ticker|symbol", name(c), re.I)), None)
+        if sym is None: continue
+        ms = sorted({str(x).strip().upper().replace(".", "-") for x in t[sym] if re.fullmatch(r"[A-Z][A-Z.\-]{0,5}", str(x).strip())})
+        if 95 <= len(ms) <= 106: return ms
+        best = max(best, ms, key=len)
+    return best
+
+
 def ndx100(today):
-    """纳斯达克 100 成分股：从维基百科读，每天读一次，存 ndx100.json；读取失败或数量不对，用上一次的名单"""
+    """纳斯达克 100 成分股：先读纳斯达克官网，不行再读维基百科；每天读一次，存 ndx100.json；都失败就用上一次的名单"""
     old = load("ndx100.json", {})
     if old.get("date") == today and old.get("members"): return old
-    try:
-        html = requests.get("https://en.wikipedia.org/wiki/Nasdaq-100", headers={"User-Agent": "Mozilla/5.0"}, timeout=30).text
-        seen = []
-        tick = lambda x: re.fullmatch(r"[A-Z][A-Z.\-]{0,5}", str(x).strip()) is not None
-        for t in pd.read_html(io.StringIO(html)):
-            name = lambda c: " ".join(map(str, c)) if isinstance(c, tuple) else str(c)
-            # 代码列：列名里有 ticker / symbol（可能带脚注、两层表头），或者表头被当成了第一行数据（前 3 行里有 Ticker / Symbol）
-            sym = next((c for c in t.columns if re.search(r"ticker|symbol", name(c), re.I)), None)
-            if sym is None:
-                sym = next((c for c in t.columns if any(re.fullmatch(r"\s*(ticker|symbol)\s*", str(x), re.I) for x in t[c].head(3))), None)
-            seen.append(f"{t.shape[0]}行:{','.join(name(c)[:12] for c in t.columns[:4])}" + ("" if sym is None else f"→{name(sym)[:12]}"))
-            if sym is None: continue
-            ms = sorted({str(x).strip().upper().replace(".", "-") for x in t[sym] if tick(x)})
+    errs = []
+    for src, fn in (("纳斯达克", _ndx_nasdaq), ("维基百科", _ndx_wiki)):
+        try:
+            ms = fn()
             if 95 <= len(ms) <= 106:
-                out = {"date": today, "members": ms}
+                out = {"date": today, "src": src, "members": ms}
                 with open("ndx100.json", "w", encoding="utf-8") as f: json.dump(out, f)
                 if os.path.exists("ndx100_err.json"): os.remove("ndx100_err.json")
                 return out
-        raise ValueError(f"没找到成分股表，或数量不对（网页 {len(html)} 字；各表：{' | '.join(seen[:12])}）")
-    except Exception as e:
-        print("纳指100：维基百科读取失败，改用上一次的名单:", e)
-        with open("ndx100_err.json", "w", encoding="utf-8") as f: json.dump({"date": today, "err": f"{type(e).__name__}: {e}"[:300]}, f, ensure_ascii=False)   # 留个记录方便排查
-        return old
+            errs.append(f"{src}: 只读到 {len(ms)} 只")
+        except Exception as e:
+            errs.append(f"{src}: {type(e).__name__}: {str(e)[:150]}")
+    print("纳指100：读取失败，改用上一次的名单:", errs)
+    with open("ndx100_err.json", "w", encoding="utf-8") as f: json.dump({"date": today, "err": errs}, f, ensure_ascii=False)   # 留个记录方便排查
+    return old
 
 def tracked():
     try:

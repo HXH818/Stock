@@ -216,6 +216,7 @@ def main():
     for r in rows:
         t = r["ticker"]
         k = pd.DataFrame({"o": px["Open"][t], "h": px["High"][t], "l": px["Low"][t], "c": close[t]}).dropna().tail(252)
+        k = k.assign(h=k[["h", "o", "c"]].max(axis=1), l=k[["l", "o", "c"]].min(axis=1))   # 雅虎盘中日线偶尔开盘价在高低点外面：放宽高低点包住开盘价和收盘价
         vol = px["Volume"][t].reindex(k.index).fillna(0) if "Volume" in px else None   # 成交量（网页 K 线下方可选显示）
         save(f"charts/{t}.json", {"t": t, "name": r["name"], "d": [x.strftime("%Y-%m-%d") for x in k.index],
                                   **{c: [round(float(v), 2) for v in k[c]] for c in "ohlc"},
