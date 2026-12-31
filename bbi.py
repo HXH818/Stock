@@ -110,6 +110,8 @@ def ohlc(tk, period, interval, key=None, prepost=False):
         k.loc[bad, "High"] = pd.concat([k["High"].where(k["High"] > 0), o, k["Close"]], axis=1).max(axis=1)[bad]
         k.loc[bad, "Low"] = pd.concat([k["Low"].where(k["Low"] > 0), o, k["Close"]], axis=1).min(axis=1)[bad]
         k.loc[bad, "Open"] = o[bad]
+    # 雅虎盘中的当天日线偶尔开盘价不在高低点之间（比如开 82.42、低 82.62）：把高低点放宽到包住开盘价和收盘价
+    k = k.assign(High=k[["High", "Open", "Close"]].max(axis=1), Low=k[["Low", "Open", "Close"]].min(axis=1))
     if interval == "1d" and key:
         k = patch_daily(k, key)
         k = fill_from_hourly(tk, k, key)
