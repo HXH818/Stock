@@ -20,6 +20,23 @@ OPEN_PCT = 2.5           # 并且现价相对昨收涨跌 ≥ 2.5%（含隔夜�
 DAYS = 20                # 平时 = 前 20 个交易日平均
 KEEP = 5                 # 另外列出之前 5 个交易日（全天的量）
 VER = 6
+# 杠杆 / 反向 ETF、个股 ETF 不扫（放量只说明它跟踪的东西在动，没有额外信息）；综合、行业、主题、商品 ETF 照常
+LEV_RE = re.compile(r"\b[23]x\b|\bultra|leveraged|inverse|\bbull\b|\bbear\b|daily target|yieldmax|option income|single stock", re.I)
+
+def etp_skip(ts):
+    """查雅虎的证券类型（结果永久存 vol_etp.json，一只只查一次）：ETF 且属于杠杆 / 反向 / 个股类 → 不要"""
+    c = load("vol_etp.json", {})
+    for t in ts:
+        if t in c: continue
+        try:
+            i = yf.Ticker(t).info or {}
+        except Exception:
+            continue                                         # 查不到下次再查，这次先保留
+        q, cat, nm = i.get("quoteType", ""), i.get("category") or "", f'{i.get("longName") or ""} {i.get("shortName") or ""}'
+        c[t] = {"q": q, "cat": cat, "name": nm.strip()[:80],
+                "skip": q in ("ETF", "MUTUALFUND") and (cat.startswith("Trading--") or bool(LEV_RE.search(nm)))}
+    with open("vol_etp.json", "w", encoding="utf-8") as f: json.dump(c, f, ensure_ascii=False)
+    return {t for t in ts if c.get(t, {}).get("skip")}
 
 def universe(today):
     sp = {m["ticker"]: m for m in load("sp500.json", [])}
@@ -139,6 +156,11 @@ def main():
             if r: rows.append(r)
     if got < len(tk) * 0.5:
         raise RuntimeError(f"雅虎只拿到 {got}/{len(tk)} 只，这次不保存")
+    drop = etp_skip(sorted({r["t"] for r in rows} | {r["t"] for v in past.values() for r in v}))
+    if drop:
+        print("不扫杠杆 / 反向 / 个股 ETF:", sorted(drop))
+        rows = [r for r in rows if r["t"] not in drop]
+        past = {d: [r for r in v if r["t"] not in drop] for d, v in past.items()}
     rows.sort(key=lambda r: -r["x"])
     if slot == "open" and last_day == today:
         try: log_open(today, now, rows, got)

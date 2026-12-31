@@ -64,18 +64,22 @@ def ndx100(today):
     try:
         html = requests.get("https://en.wikipedia.org/wiki/Nasdaq-100", headers={"User-Agent": "Mozilla/5.0"}, timeout=30).text
         seen = []
+        tick = lambda x: re.fullmatch(r"[A-Z][A-Z.\-]{0,5}", str(x).strip()) is not None
         for t in pd.read_html(io.StringIO(html)):
-            # 列名可能带脚注（Ticker[12]）或是两层表头：只要列名里有 ticker / symbol 就算
-            sym = next((c for c in t.columns if re.search(r"ticker|symbol", " ".join(map(str, c)) if isinstance(c, tuple) else str(c), re.I)), None)
+            name = lambda c: " ".join(map(str, c)) if isinstance(c, tuple) else str(c)
+            # 代码列：列名里有 ticker / symbol（可能带脚注、两层表头），或者表头被当成了第一行数据（前 3 行里有 Ticker / Symbol）
+            sym = next((c for c in t.columns if re.search(r"ticker|symbol", name(c), re.I)), None)
+            if sym is None:
+                sym = next((c for c in t.columns if any(re.fullmatch(r"\s*(ticker|symbol)\s*", str(x), re.I) for x in t[c].head(3))), None)
+            seen.append(f"{t.shape[0]}行:{','.join(name(c)[:12] for c in t.columns[:4])}" + ("" if sym is None else f"→{name(sym)[:12]}"))
             if sym is None: continue
-            ms = sorted({str(x).strip().upper().replace(".", "-") for x in t[sym] if re.fullmatch(r"[A-Za-z][A-Za-z.\-]{0,5}", str(x).strip())})
-            seen.append(len(ms))
+            ms = sorted({str(x).strip().upper().replace(".", "-") for x in t[sym] if tick(x)})
             if 95 <= len(ms) <= 106:
                 out = {"date": today, "members": ms}
                 with open("ndx100.json", "w", encoding="utf-8") as f: json.dump(out, f)
                 if os.path.exists("ndx100_err.json"): os.remove("ndx100_err.json")
                 return out
-        raise ValueError(f"没找到成分股表，或数量不对（找到的代码列数量：{seen}）")
+        raise ValueError(f"没找到成分股表，或数量不对（网页 {len(html)} 字；各表：{' | '.join(seen[:12])}）")
     except Exception as e:
         print("纳指100：维基百科读取失败，改用上一次的名单:", e)
         with open("ndx100_err.json", "w", encoding="utf-8") as f: json.dump({"date": today, "err": f"{type(e).__name__}: {e}"[:300]}, f, ensure_ascii=False)   # 留个记录方便排查
