@@ -223,6 +223,7 @@ def main():
                                   **({"v": [int(v) for v in vol]} if vol is not None and vol.sum() > 0 else {})})
 
     n_above = sum(1 for v in tech.values() if v["bull"])
+    if close.index[-1].strftime("%Y-%m-%d") < today: final = True   # 休市日（没有今天的数据）：用的是上个交易日收盘，算收盘数据
     out = {"run_date": today, "run_hm": hm, "final": final, "asof": close.index[-1].strftime("%Y-%m-%d"),
            "updated": now.strftime("%Y-%m-%d %H:%M") + " 美东", "fund_date": fund["date"],
            "breadth": {"above": n_above, "total": len(tech), "pct": round(n_above / max(len(tech), 1) * 100, 1)},
