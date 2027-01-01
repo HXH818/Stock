@@ -224,7 +224,7 @@ def dix():
     try:
         with open("dix.json", encoding="utf-8") as f: old = json.load(f)
     except Exception: pass
-    if old.get("fetched") and (now - pd.Timestamp(old["fetched"])).total_seconds() < 3 * 3600: return old
+    if old.get("fetched") and (now - pd.Timestamp(old["fetched"])).total_seconds() < 2.5 * 3600: return old
     r = requests.get(DIX_URL, headers={"User-Agent": "Mozilla/5.0"}, timeout=30)
     r.raise_for_status()
     df = pd.read_csv(io.StringIO(r.text))
