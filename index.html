@@ -391,7 +391,8 @@
     <div class="view" id="v-bbi">
       <div class="bchead"><b id="bcT"></b><span id="bcTF"></span><span id="bcInfo"></span><a id="bcTV">TradingView →</a></div>
       <div id="bc"></div>
-      <div class="bclegend"><span id="bcLegBBI">BBI：<span style="color:#089981">━ 偏多</span> <span style="color:#f23645">━ 偏空</span>　<span style="color:#111">━ EMA5</span>　</span><span id="bcLegVol" style="color:#1e90ff;display:none">━ 成交量20日均线　</span><span style="color:#2962ff">━ DIF</span>　<span style="color:#e91e63">━ DEA</span>　MACD(12,26,9)　<span style="color:#089981">↑ 底背离</span>　<span style="color:#f23645">↓ 顶背离</span>（虚线连两个低点 / 高点）</div>
+      <div class="bclegend" id="dixLeg" style="display:none"><span style="color:#5b6b7d">━ 标普500</span>　<span style="color:#7e57c2">━ DIX</span>（<span style="color:#089981">虚线 45% 偏多</span> / <span style="color:#f23645">40% 偏空</span>）　<span style="color:#089981">▮</span><span style="color:#f23645">▮</span> GEX（十亿美元，正 = 减震器，负 = 放大器）｜ 数据来自 SqueezeMetrics，过去一年</div>
+      <div class="bclegend" id="bcLeg"><span id="bcLegBBI">BBI：<span style="color:#089981">━ 偏多</span> <span style="color:#f23645">━ 偏空</span>　<span style="color:#111">━ EMA5</span>　</span><span id="bcLegVol" style="color:#1e90ff;display:none">━ 成交量20日均线　</span><span style="color:#2962ff">━ DIF</span>　<span style="color:#e91e63">━ DEA</span>　MACD(12,26,9)　<span style="color:#089981">↑ 底背离</span>　<span style="color:#f23645">↓ 顶背离</span>（虚线连两个低点 / 高点）</div>
     </div>
     <div class="view" id="v-stock">
       <div id="chart"></div>
@@ -554,8 +555,8 @@ function loadBBI(){
   fetch("data.json?t=" + Date.now()).then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => {
     $("upd").textContent = d.updated;
     $("vix").innerHTML = (d.vix ? `<div class="clickable" onclick="openChart('VIX')" title="点击查看 VIX 图表">${vixGauge(d.vix)}</div>` : "")
-      + (d.dix && d.dix.dix != null ? `<div title="暗池指数：标普 500 场外成交里被标为卖空的比例，越高 = 买盘越多">${dixGauge(d.dix)}</div>` : "")
-      + (d.dix && d.dix.gex != null ? `<div title="期权做市商的伽马敞口：正 = 涨了卖跌了买，压波动；负 = 追涨杀跌，放大波动">${gexGauge(d.dix)}</div>` : "");
+      + (d.dix && d.dix.dix != null ? `<div class="clickable" onclick="openDix()" title="暗池指数：标普 500 场外成交里被标为卖空的比例，越高 = 买盘越多（点击查看过去一年）">${dixGauge(d.dix)}</div>` : "")
+      + (d.dix && d.dix.gex != null ? `<div class="clickable" onclick="openDix()" title="期权做市商的伽马敞口：正 = 涨了卖跌了买，压波动；负 = 追涨杀跌，放大波动（点击查看过去一年）">${gexGauge(d.dix)}</div>` : "");
     $("bbiCards").innerHTML = d.items.map(it => `<div class="box clickable" onclick="openChart('${it.key || ""}')" title="点击查看图表"><h3>${it.name}</h3>
       ${bbiRow("日线", it.d1, "天")}${bbiRow("4H", it.h4, "根")}</div>`).join("");
     loadOpt();
@@ -1094,9 +1095,43 @@ function showFrame(d, tf){   // 有多个周期（ES/NQ：日线 / 4H）时显�
     else showFrame(d, b.textContent); });
   drawBBI(d.frames ? {...d, ...d.frames[tf], intraday: tf !== "日线"} : d);
 }
+/* 点 DIX / GEX 仪表盘：在 K 线图页面画过去一年（dix.json 的 hist：[日期, DIX, GEX 十亿美元, 标普500]），上中下三栏 */
+function openDix(){
+  fetch("dix.json?t=" + Date.now()).then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => {
+    const h = (d.hist || []).filter(x => x.length >= 3), L = LightweightCharts;
+    showView("bbi");
+    $("bcT").textContent = "DIX / GEX"; $("bcTF").innerHTML = "";
+    $("bcInfo").innerHTML = `DIX ${d.dix}%　GEX ${d.gex >= 0 ? "+$" : "−$"}${Math.abs(d.gex)}B　（数据 ${d.date}）`;
+    $("bcTV").textContent = "SqueezeMetrics →"; $("bcTV").onclick = () => window.open("https://squeezemetrics.com/monitor/dix", "_blank");
+    $("bcLeg").style.display = "none"; $("dixLeg").style.display = "";
+    if (lwChart) { lwChart.remove(); lwChart = null; }
+    if (h.length < 20) { $("bc").innerHTML = '<p class="note" style="padding:20px">过去一年的数据还没准备好：下一次后台读取 DIX 后就能看（每 3 小时一次）。</p>'; return; }
+    $("bc").innerHTML = "";
+    lwChart = L.createChart($("bc"), {autoSize:true,
+      layout:{background:{color:"#ffffff"}, textColor:"#333", panes:{separatorColor:"#e5e7eb"}},
+      grid:{vertLines:{color:"#f3f4f6"}, horzLines:{color:"#f3f4f6"}},
+      rightPriceScale:{borderColor:"#e5e7eb"}, timeScale:{borderColor:"#e5e7eb"},
+      localization:{timeFormatter: t => {                      // 鼠标位置的日期显示成“2026-07-21 周二”
+        const y = typeof t === "string" ? t.split("-").map(Number) : [t.year, t.month, t.day], z = n => String(n).padStart(2, "0");
+        return `${y[0]}-${z(y[1])}-${z(y[2])} 周${"日一二三四五六"[new Date(Date.UTC(y[0], y[1] - 1, y[2])).getUTCDay()]}`; }}});
+    const opt = {priceLineVisible:false, lastValueVisible:true};
+    if (h.some(x => x[3] != null))
+      lwChart.addSeries(L.LineSeries, {...opt, color:"#5b6b7d", lineWidth:1}, 0)
+        .setData(h.filter(x => x[3] != null).map(x => ({time:x[0], value:x[3]})));
+    const ds = lwChart.addSeries(L.LineSeries, {...opt, color:"#7e57c2", lineWidth:2, priceFormat:{type:"custom", formatter: v => v.toFixed(1) + "%"}}, 1);
+    ds.setData(h.map(x => ({time:x[0], value:x[1]})));
+    ds.createPriceLine({price:45, color:"#089981", lineWidth:1, lineStyle:2, axisLabelVisible:false});
+    ds.createPriceLine({price:40, color:"#f23645", lineWidth:1, lineStyle:2, axisLabelVisible:false});
+    lwChart.addSeries(L.HistogramSeries, {...opt, priceFormat:{type:"custom", formatter: v => (v >= 0 ? "+" : "") + v.toFixed(1) + "B"}}, 2)
+      .setData(h.filter(x => x[2] != null).map(x => ({time:x[0], value:x[2], color: x[2] >= 0 ? "#089981" : "#f23645"})));
+    const sf = [1.1, 1, 0.9];                                  // 三栏高度比例：标普500 / DIX / GEX
+    lwChart.panes().forEach((p, i) => p.setStretchFactor && p.setStretchFactor(sf[i] || 1));
+    lwChart.timeScale().fitContent();
+  }).catch(() => {});
+}
 function drawBBI(d){
   const L = LightweightCharts, n = d.c.length;
-  if (lwChart) lwChart.remove();
+  if (lwChart) lwChart.remove(); else $("bc").innerHTML = "";   // 清掉 DIX 图留下的提示文字
   lwChart = L.createChart($("bc"), {autoSize:true,
     layout:{background:{color:"#ffffff"}, textColor:"#333", panes:{separatorColor:"#e5e7eb"}},
     grid:{vertLines:{color:"#f3f4f6"}, horzLines:{color:"#f3f4f6"}},
@@ -1182,7 +1217,8 @@ function drawBBI(d){
     $("bcInfo").innerHTML = d.nobbi || b == null ? `${d.name}　收盘 ${c}　（${when}）`
       : `${d.name}　收盘 ${c}　BBI ${b.toFixed(2)}　<b class="${up ? "bull" : "bear"}" style="font-size:14px">${up ? "偏多" : "偏空"} ${((c / b - 1) * 100).toFixed(2)}%</b>　（${when}）`;
   };
-  $("bcT").textContent = d.t;
+  $("bcT").textContent = d.t; $("bcTV").textContent = "TradingView →";
+  $("bcLeg").style.display = ""; $("dixLeg").style.display = "none";   // 从 DIX 图切回普通 K 线图
   $("bcLegBBI").style.display = d.nobbi ? "none" : "";
   $("bcLegVol").style.display = volOn && d.v ? "" : "none";
   info(n - 1);

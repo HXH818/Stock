@@ -230,13 +230,17 @@ def dix():
     df = pd.read_csv(io.StringIO(r.text))
     df.columns = [str(c).strip().lower() for c in df.columns]
     if "dix" not in df.columns or "date" not in df.columns: raise ValueError("DIX 文件格式变了：" + ",".join(df.columns))
-    df = df.dropna(subset=["dix"]).tail(130)
+    df = df.dropna(subset=["dix"]).tail(260)
     x = df["dix"].astype(float); x = x * 100 if x.max() <= 1.5 else x      # 文件里是小数（0.47）就换成百分比
     g = df["gex"].astype(float) if "gex" in df.columns else None
     out = {"fetched": now.isoformat(), "date": str(df["date"].iloc[-1])[:10], "dix": round(float(x.iloc[-1]), 1),
            "avg20": round(float(x.tail(20).mean()), 1), "chg": round(float(x.iloc[-1] - x.iloc[-2]), 1),
            "gex": round(float(g.iloc[-1]) / 1e9, 2) if g is not None else None,
-           "hist": [[str(d)[:10], round(float(v), 1)] for d, v in zip(df["date"].tail(60), x.tail(60))]}
+           # 过去一年（约 252 个交易日）：[日期, DIX %, GEX 十亿美元, 标普 500]，网页画图用
+           "hist": [[str(d)[:10], round(float(v), 2), None if g is None or pd.isna(gv) else round(float(gv) / 1e9, 2),
+                     None if "price" not in df.columns or pd.isna(p) else round(float(p), 2)]
+                    for d, v, gv, p in zip(df["date"].tail(252), x.tail(252), (g if g is not None else x * 0).tail(252),
+                                           (df["price"] if "price" in df.columns else x * 0).tail(252))]}
     with open("dix.json", "w", encoding="utf-8") as f: json.dump(out, f)
     return out
 
@@ -338,7 +342,7 @@ if __name__ == "__main__":
     # DIX / GEX：休市时段也照常读（SqueezeMetrics 晚上才更新，dix() 自己每 3 小时最多下载一次）；读不到就沿用上次的
     try:
         dx = dix()
-        if dx: out["dix"] = dx
+        if dx: out["dix"] = {k: v for k, v in dx.items() if k != "hist"}   # 历史只放 dix.json，data.json 保持小
     except Exception as e:
         print("失败: DIX", type(e).__name__, e)
         if "dix" in old: out["dix"] = old["dix"]
