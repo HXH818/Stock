@@ -1,6 +1,6 @@
 {
-  "name": "美股频道",
-  "short_name": "美股频道",
+  "name": "美股信号塔",
+  "short_name": "美股信号塔",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

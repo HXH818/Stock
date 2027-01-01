@@ -234,7 +234,7 @@ def tag(side): return {"L": "🟢多", "S": "🔴空", "O": "🟣权"}[side]
 
 def summary(pos):
     d, sc = load("data.json", {}), load("screen.json", {})
-    lines = [f"<b>📊 美股频道 · 收盘总结</b>  {d.get('updated', '')}", ""]
+    lines = [f"<b>📊 美股信号塔 · 收盘总结</b>  {d.get('updated', '')}", ""]
     for it in d.get("items", []):
         x = it["d1"]
         lines.append(f"{it['name']}：<b>{'偏多' if x['bull'] else '偏空'} {pct(x['pct'])}</b>（{x['bars']} 天）")
