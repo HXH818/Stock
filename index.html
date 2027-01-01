@@ -393,7 +393,7 @@
     <div class="view" id="v-bbi">
       <div class="bchead"><b id="bcT"></b><span id="bcTF"></span><span id="bcInfo"></span><a id="bcTV">TradingView →</a></div>
       <div id="bc"></div>
-      <div class="bclegend" id="dixLeg" style="display:none">点上方按钮开关 ｜ S&amp;P 500 看左坐标，DIX 看右坐标（虚线 <span style="color:#089981">45% 偏多</span> / <span style="color:#f23645">40% 偏空</span>）｜ GEX 单位十亿美元，<span style="color:#e0ac1a">黄 = 正（减震器）</span>，<span style="color:#f23645">红 = 负（放大器）</span>｜ 数据来自 SqueezeMetrics，过去一年</div>
+      <div class="bclegend" id="dixLeg" style="display:none">点上方按钮开关 ｜ S&amp;P 500 用标普500期货（ES）日 K 线，看左坐标，DIX 看右坐标（虚线 <span style="color:#089981">45% 偏多</span> / <span style="color:#f23645">40% 偏空</span>）｜ GEX 单位十亿美元，<span style="color:#089981">绿 = 正（减震器）</span>，<span style="color:#f23645">红 = 负（放大器）</span>｜ 数据来自 SqueezeMetrics，过去一年</div>
       <div class="bclegend" id="bcLeg"><span id="bcLegBBI">BBI：<span style="color:#089981">━ 偏多</span> <span style="color:#f23645">━ 偏空</span>　<span style="color:#111">━ EMA5</span>　</span><span id="bcLegVol" style="color:#1e90ff;display:none">━ 成交量20日均线　</span><span style="color:#2962ff">━ DIF</span>　<span style="color:#e91e63">━ DEA</span>　MACD(12,26,9)　<span style="color:#089981">↑ 底背离</span>　<span style="color:#f23645">↓ 顶背离</span>（虚线连两个低点 / 高点）</div>
     </div>
     <div class="view" id="v-stock">
@@ -1101,23 +1101,26 @@ function showFrame(d, tf){   // 有多个周期（ES/NQ：日线 / 4H）时显�
    上栏：标普500（左坐标）+ DIX（右坐标）叠在一起；下栏：GEX。顶部三个按钮可开关，打开时默认全开 */
 const DIXS = {dix:{name:"DIX", c:"#2b7fa3"}, spx:{name:"S&P 500", c:"#1e8a1e"}, gex:{name:"GEX", c:"#e0ac1a"}};
 function openDix(){
-  fetch("dix.json?t=" + Date.now()).then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => {
-    const h = (d.hist || []).filter(x => x.length >= 3);
+  const get = u => fetch(u + "?t=" + Date.now()).then(r => { if (!r.ok) throw 0; return r.json(); });
+  // 标普500 K 线直接用网站已有的标普500期货日线（charts/ES.json）
+  Promise.all([get("dix.json"), get("charts/ES.json").catch(() => null)]).then(([d, es]) => {
+    const h = (d.hist || []).filter(x => x.length >= 3), f = es && (es.frames ? es.frames["日线"] : es);
+    const spx = f ? f.d.map((t, i) => [t, f.o[i], f.h[i], f.l[i], f.c[i]]).filter(x => x[0] >= (h[0] || [""])[0]) : [];
     showView("bbi");
     $("bcT").textContent = "";                                   // 标题不用写了，按钮就是标题
     $("bcInfo").innerHTML = `DIX ${d.dix}%　GEX ${d.gex >= 0 ? "+$" : "−$"}${Math.abs(d.gex)}B　（数据 ${d.date}）`;
     $("bcTV").textContent = "SqueezeMetrics →"; $("bcTV").onclick = () => window.open("https://squeezemetrics.com/monitor/dix", "_blank");
     $("bcLeg").style.display = "none"; $("dixLeg").style.display = "";
-    const on = {dix: true, spx: h.some(x => x[3] != null), gex: true};
+    const on = {dix: true, spx: spx.length > 0 || h.some(x => x[3] != null), gex: true};
     const btns = () => {
       $("bcTF").innerHTML = Object.entries(DIXS).map(([k, v]) =>
         `<button class="dixbtn${on[k] ? "" : " off"}" data-k="${k}" style="--c:${v.c}">${v.name}</button>`).join("");
-      $("bcTF").querySelectorAll("button").forEach(b => b.onclick = () => { on[b.dataset.k] = !on[b.dataset.k]; btns(); drawDix(h, on); });
+      $("bcTF").querySelectorAll("button").forEach(b => b.onclick = () => { on[b.dataset.k] = !on[b.dataset.k]; btns(); drawDix(h, on, spx); });
     };
-    btns(); drawDix(h, on);
+    btns(); drawDix(h, on, spx);
   }).catch(() => {});
 }
-function drawDix(h, on){
+function drawDix(h, on, spx){
   const L = LightweightCharts;
   if (lwChart) { lwChart.remove(); lwChart = null; }
   if (h.length < 20) { $("bc").innerHTML = '<p class="note" style="padding:20px">过去一年的数据还没准备好：下一次后台读取 DIX 后就能看（每 3 小时一次）。</p>'; return; }
@@ -1130,18 +1133,24 @@ function drawDix(h, on){
       const y = typeof t === "string" ? t.split("-").map(Number) : [t.year, t.month, t.day], z = n => String(n).padStart(2, "0");
       return `${y[0]}-${z(y[1])}-${z(y[2])} 周${"日一二三四五六"[new Date(Date.UTC(y[0], y[1] - 1, y[2])).getUTCDay()]}`; }}});
   const opt = {priceLineVisible:false, lastValueVisible:true}, top = on.spx || on.dix ? 0 : -1, gp = top === 0 ? 1 : 0;
-  if (on.spx)                                                    // 两条都开：标普500 用左坐标；只开标普500：用右坐标
-    lwChart.addSeries(L.LineSeries, {...opt, priceScaleId: on.dix ? "left" : "right", color:DIXS.spx.c, lineWidth:2}, 0)
-      .setData(h.filter(x => x[3] != null).map(x => ({time:x[0], value:x[3]})));
+  if (on.spx) {                                                  // 标普500 日 K 线；两条都开时用左坐标，只开标普500 时用右坐标
+    const sc = on.dix ? "left" : "right";
+    if (spx.length)
+      lwChart.addSeries(L.CandlestickSeries, {...opt, priceScaleId:sc, upColor:"#089981", downColor:"#f23645", borderVisible:false, wickUpColor:"#089981", wickDownColor:"#f23645"}, 0)
+        .setData(spx.map(x => ({time:x[0], open:x[1], high:x[2], low:x[3], close:x[4]})));
+    else                                                         // 还没有 K 线数据时，先用 DIX 文件里的收盘价画线
+      lwChart.addSeries(L.LineSeries, {...opt, priceScaleId:sc, color:DIXS.spx.c, lineWidth:2}, 0)
+        .setData(h.filter(x => x[3] != null).map(x => ({time:x[0], value:x[3]})));
+  }
   if (on.dix) {
     const ds = lwChart.addSeries(L.LineSeries, {...opt, priceScaleId:"right", color:DIXS.dix.c, lineWidth:2, priceFormat:{type:"custom", formatter: v => v.toFixed(1) + "%"}}, 0);
     ds.setData(h.map(x => ({time:x[0], value:x[1]})));
     ds.createPriceLine({price:45, color:"#089981", lineWidth:1, lineStyle:2, axisLabelVisible:false});
     ds.createPriceLine({price:40, color:"#f23645", lineWidth:1, lineStyle:2, axisLabelVisible:false});
   }
-  if (on.gex)                                                    // GEX：正数黄色，负数红色（放大器）
+  if (on.gex)                                                    // GEX：正数绿色（减震器），负数红色（放大器）
     lwChart.addSeries(L.HistogramSeries, {...opt, priceFormat:{type:"custom", formatter: v => (v >= 0 ? "+" : "") + v.toFixed(1) + "B"}}, gp)
-      .setData(h.filter(x => x[2] != null).map(x => ({time:x[0], value:x[2], color: x[2] >= 0 ? DIXS.gex.c : "#f23645"})));
+      .setData(h.filter(x => x[2] != null).map(x => ({time:x[0], value:x[2], color: x[2] >= 0 ? "#089981" : "#f23645"})));
   const ps = lwChart.panes(); if (ps.length > 1) { ps[0].setStretchFactor(2); ps[1].setStretchFactor(1); }
   lwChart.timeScale().fitContent();
 }
