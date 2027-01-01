@@ -334,11 +334,14 @@ if __name__ == "__main__":
             save_chart("VIX", {"t": "VIX", "name": "VIX恐慌指数", "nobbi": True, **pack(v)})
         except Exception as e:
             print("失败: ^VIX", e)
-        try:
-            dx = dix()
-            if dx: out["dix"] = dx
-        except Exception as e:
-            print("失败: DIX", type(e).__name__, e)
+
+    # DIX / GEX：休市时段也照常读（SqueezeMetrics 晚上才更新，dix() 自己每 3 小时最多下载一次）；读不到就沿用上次的
+    try:
+        dx = dix()
+        if dx: out["dix"] = dx
+    except Exception as e:
+        print("失败: DIX", type(e).__name__, e)
+        if "dix" in old: out["dix"] = old["dix"]
 
     # 清理过期的 K 线文件：从关注 / 选股里移除的股票，旧文件还留在 charts/，网页点代码会打开这份旧数据（如停在 12-08 的 TSLA）
     #   最后一根日线早于 10 天前的删掉；删掉后点代码会改为打开 TradingView 的实时图
