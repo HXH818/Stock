@@ -112,6 +112,9 @@ def ohlc(tk, period, interval, key=None, prepost=False):
         k.loc[bad, "Open"] = o[bad]
     # 雅虎盘中的当天日线偶尔开盘价不在高低点之间（比如开 82.42、低 82.62）：把高低点放宽到包住开盘价和收盘价
     k = k.assign(High=k[["High", "Open", "Close"]].max(axis=1), Low=k[["Low", "Open", "Close"]].min(axis=1))
+    if interval == "1d" and tk.endswith("=F"):
+        # 期货周日晚上就开盘：周日晚运行时雅虎会给一根“周日”的日线（成交量 0），周一又并进周一那根；去掉周末的日线
+        k = k[k.index.weekday < 5]
     if interval == "1d" and key:
         k = patch_daily(k, key)
         k = fill_from_hourly(tk, k, key)
@@ -151,9 +154,10 @@ def patch_daily(k, key):
     if k.empty or not old.get("d"): return k
     have = set(k.index.strftime("%Y-%m-%d"))
     first, last = k.index[0].strftime("%Y-%m-%d"), k.index[-1].strftime("%Y-%m-%d")
-    tail = [i for i, d in enumerate(old["d"]) if d > last]                       # 最新几天缺了（最多补 3 天）
+    wd = lambda d: pd.Timestamp(d).weekday() < 5                                # 旧文件里周末的日线（期货周日那根）不补回来
+    tail = [i for i, d in enumerate(old["d"]) if d > last and wd(d)]            # 最新几天缺了（最多补 3 天）
     hole = [i for i, d in enumerate(old["d"][-40:], len(old["d"]) - min(40, len(old["d"])))
-            if first <= d <= last and d not in have]                             # 中间缺了几天（例如 SNDK 偶尔少一段）
+            if first <= d <= last and d not in have and wd(d)]                   # 中间缺了几天（例如 SNDK 偶尔少一段）
     add = hole + (tail if len(tail) <= 3 else [])
     if not add: return k
     print("补回缺失的日线:", key, [old["d"][i] for i in add])
