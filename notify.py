@@ -57,6 +57,11 @@ def chart(t):
     if d and d.get("frames"): d = d["frames"]["日线"]
     return d
 
+def stale(d):
+    """日线最后一天和今天之间隔了 2 个以上工作日 = 旧数据（这只股票不在 tracked.txt，后台已停止更新），不能拿来算盈亏、发提醒"""
+    last, today = pd.Timestamp(d["d"][-1]), pd.Timestamp.now(tz=TZ).normalize().tz_localize(None)
+    return len(pd.bdate_range(last + pd.Timedelta(days=1), today - pd.Timedelta(days=1))) >= 2
+
 # ===== 机构控盘（与网页 K 线图的“机构控盘”副图同一公式，N = 34，M = 55，加仓过滤 50） =====
 def jg_calc(f, N=34, M=55, lvl=50):
     c, h, l = f["c"], f["h"], f["l"]
@@ -214,8 +219,9 @@ def positions():
     for side in ("L", "S"):
         for h in hd.get(side, []):
             d = chart(h["t"])
-            if d and len(d["c"]) >= 30:
+            if d and len(d["c"]) >= 30 and not stale(d):       # 旧数据跳过（日志里不写代码：仓库是公开的）
                 out.append({"side": side, "t": h["t"], **analyze(h, d, side == "S")})
+            elif d: print("有持仓的 K 线是旧数据，这次跳过（等网页把它加回 tracked.txt）")
     opts = hd.get("O", [])
     if opts:
         today = pd.Timestamp.now(tz=TZ).strftime("%Y-%m-%d")
