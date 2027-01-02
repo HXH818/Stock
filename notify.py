@@ -4,7 +4,7 @@
 #   后台出错：某个模块连续失败 3 次 → 提醒一次；恢复正常后再发一条"已恢复"（读 status.json）
 # 需要的 Secrets：TELEGRAM_TOKEN、TELEGRAM_CHAT_ID；持仓来自 HOLDINGS（网页自动加密上传）
 # 注意：仓库是公开的，Actions 日志也公开，所以这里绝不打印持仓内容
-import glob, hashlib, json, math, os
+import glob, hashlib, json, math, os, re
 import numpy as np
 import pandas as pd
 import requests
@@ -210,11 +210,26 @@ def analyze_opt(o, today):
     nm = f"{o['t']} {'做多' if bull else '做空'}：{legs_txt} {o['exp']}"
     return {"side": "O", "t": nm, "last": val, "day": None, "pnl": pl / price * 100, "amt": pl * qty * 100, "act": act, "dte": dte}
 
+def keep_tracked(hd):
+    """加密持仓里的代码（多仓、空仓、期权、关注）如果不在 tracked.txt，就补进去，下一次运行就会开始更新它的 K 线。
+       这样即使网页那边没填令牌、或者浏览器数据被清掉，后台也不会漏掉持仓；日志里不写代码（仓库是公开的）"""
+    want = {str(x.get("t", "")).strip().upper() for k in ("L", "S", "O") for x in hd.get(k, [])} | {str(t).strip().upper() for t in hd.get("W", [])}
+    want = {t for t in want if re.fullmatch(r"[A-Z0-9.\-^=]{1,12}", t)}
+    try:
+        with open("tracked.txt", encoding="utf-8") as f: lines = f.read().split()
+    except FileNotFoundError: lines = []
+    have = {l.strip().upper() for l in lines if l.strip() and not l.startswith("#")}
+    add = want - have
+    if add:
+        with open("tracked.txt", "w", encoding="utf-8") as f: f.write("\n".join(sorted(have | add)) + "\n")
+        print(f"tracked.txt 补进 {len(add)} 个持仓 / 关注代码")
+
 def positions():
     raw = os.environ.get("HOLDINGS", "").strip()
     if not raw: return None
     try: hd = json.loads(raw)
     except Exception: return None
+    keep_tracked(hd)
     out = []
     for side in ("L", "S"):
         for h in hd.get(side, []):
