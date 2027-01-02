@@ -1081,17 +1081,20 @@ function openChart(t){
     .then(d => { if (chartLines) { d.lines = chartLines; chartLines = null; } showView("bbi"); showFrame(d, d.frames ? Object.keys(d.frames)[0] : null); staleNote(d); })
     .catch(() => setSymbol(t));
 }
-/* 不在关注 / 持仓里的股票，后台不再更新它的图（旧文件 10 天后自动删除）：
-   最后一根日线和今天之间隔了 2 个以上工作日，就在图上方标出来，免得把旧数据当成最新的 */
-function staleNote(d){
-  const f = d.frames ? (d.frames["日线"] || Object.values(d.frames)[0]) : d, last = f && f.d && f.d[f.d.length - 1];
-  if (typeof last !== "string") return;
+/* 日线最后一天和今天之间隔了 2 个以上工作日 → 旧数据（后台已停止更新这只股票，旧文件 10 天后才删）；返回最后日期，否则返回 "" */
+function staleOf(d1){
+  const last = d1 && d1.d && d1.d[d1.d.length - 1];
+  if (typeof last !== "string") return "";
   const today = todayNY(); let gap = 0;
   for (let t = new Date(last + "T12:00:00Z"); ; ) {
     t.setUTCDate(t.getUTCDate() + 1); const s = t.toISOString().slice(0, 10);
     if (s >= today) break; if (t.getUTCDay() % 6) gap++;
   }
-  if (gap >= 2) $("bcInfo").insertAdjacentHTML("afterbegin",
+  return gap >= 2 ? last : "";
+}
+function staleNote(d){   // K 线图上方标出旧数据
+  const last = staleOf(d.frames ? (d.frames["日线"] || Object.values(d.frames)[0]) : d);
+  if (last) $("bcInfo").insertAdjacentHTML("afterbegin",
     `<b style="color:#c62828;margin-right:10px" title="这只股票不在关注 / 持仓里，后台已停止更新；最新行情请点右上角 TradingView">⚠ 旧数据，停在 ${last.slice(5)}</b>`);
 }
 let haOn; try { haOn = localStorage.getItem("ha") === "1"; } catch(e){ haOn = false; }   // 平均K线（Heikin-Ashi）开关，记住上次的选择
@@ -1366,7 +1369,9 @@ function bbiStat(c){
 }
 const holdRows = (s = "L") => Promise.all(book(s).map(async h => {
   try { const r = await fetch(`charts/${h.t}.json?t=` + Date.now()); if (!r.ok) throw 0;
-        const d = await r.json(), d1 = d.frames ? d.frames["日线"] : d, a = analyze(h, d1, s === "S");
+        const d = await r.json(), d1 = d.frames ? d.frames["日线"] : d, old = staleOf(d1);
+        if (old) return {h, a: null, old};                     // 旧数据：不拿它的收盘价当现价，等后台更新
+        const a = analyze(h, d1, s === "S");
         a.d1 = bbiStat(d1.c); a.ha = haNow(d1); a.h4 = d.frames && d.frames["4H"] ? bbiStat(d.frames["4H"].c) : null;
         return {h, a, name: d.name}; }
   catch(e){ return {h, a: null}; }
@@ -1382,7 +1387,7 @@ function bookTable(s, rows){   // 一个模块（做多 / 做空）的表格
   if (!rows.length) return `<table class="sc hold book">${cols}${head}</table>`;   // 没有仓位：只留标题行，不留空行
   return `<table class="sc hold book">${cols}${head}<tbody>
     ${rows.map((r, n) => ({...r, i: n})).sort((x, y) => (y.a ? y.a.pnl : -1e9) - (x.a ? x.a.pnl : -1e9))   // 按盈亏% 从高到低，没有数据的排最后；i 保留原始位置给按钮用
-      .map(({h, a, i}) => !a ? `<tr><td><b>${h.t}</b></td><td>${usd1(h.price)}</td><td>${h.shares}</td><td colspan="10" class="note" style="margin:0">数据生成中…（新加入的股票，约 1–2 分钟后刷新）</td><td><button class="mini" onclick="delHold('${s}', ${i})">删除</button></td></tr>` : `
+      .map(({h, a, i, old}) => !a ? `<tr><td><b>${h.t}</b></td><td>${usd1(h.price)}</td><td>${h.shares}</td><td colspan="10" class="note" style="margin:0">${old ? `数据停在 ${old.slice(5)}，正在重新更新…（约 1–2 分钟后刷新）` : "数据生成中…（新加入的股票，约 1–2 分钟后刷新）"}</td><td><button class="mini" onclick="delHold('${s}', ${i})">删除</button></td></tr>` : `
       <tr><td><a onclick="openHoldChart('${s}', ${i})">${h.t}</a></td><td title="${lotTip(h)}">${usd1(h.price)}${h.lots && h.lots.length > 1 ? `<sup style="color:#888">均</sup>` : ""}</td><td title="${lotTip(h)}">${h.shares}${h.lots && h.lots.length > 1 ? `<span style="color:#888;font-size:11px">（${h.lots.length}笔）</span>` : ""}</td>
       <td>${usd1(a.last)}</td><td class="${a.last >= a.prev ? "bull" : "bear"}">${sgn((a.last / a.prev - 1) * 100)}%</td>
       <td class="${a.pnl >= 0 ? "bull" : "bear"}"><b>${sgn(a.pnl)}%</b></td><td class="${a.amt >= 0 ? "bull" : "bear"}">${money(a.amt)}</td>
@@ -1551,8 +1556,8 @@ function analyzeOpt(o, q, und){
 const optRows = () => Promise.all(opts.map(async o => {
   const get = u => fetch(u + "?t=" + Date.now()).then(r => r.ok ? r.json() : null).catch(() => null);
   const [q, u] = await Promise.all([get(`charts/opt/${o.t}_${o.exp}.json`), get(`charts/${o.t}.json`)]);
-  const und = u ? (u.frames ? u.frames["日线"] : u) : null;
-  return {o, a: q ? analyzeOpt(o, q, und) : null, und};
+  const und0 = u ? (u.frames ? u.frames["日线"] : u) : null, und = staleOf(und0) ? null : und0;   // 正股是旧数据：先不算
+  return {o, a: q && und ? analyzeOpt(o, q, und) : (q && !und0 ? analyzeOpt(o, q, null) : null), und};
 }));
 // 价内 / 价外：看涨腿 现价 > 行权价 为价内，看跌腿 现价 < 行权价 为价内；价差只要有一条腿价内就算价内，两条都价外才算价外
 // 颜色：对你有利为绿（付钱的仓位价内、收钱的仓位价外），不利为红
@@ -1880,14 +1885,15 @@ let wSynced = false;
 async function renderWatch(){
   const rows = await Promise.all(watch.map(async t => {
     try { const r = await fetch(`charts/${t}.json?t=` + Date.now()); if (!r.ok) throw 0;
-          let d = await r.json(); if (d.frames) d = d.frames["日线"]; const c = d.c, n = c.length;
+          let d = await r.json(); if (d.frames) d = d.frames["日线"]; const c = d.c, n = c.length, old = staleOf(d);
+          if (old) return {t, old};                             // 旧数据：不显示当天价格
           return {t, px: c[n-1], pct: (c[n-1] / c[n-2] - 1) * 100}; }
     catch(e){ return {t}; }
   }));
   const PIN = ["SPY", "QQQ"], pin = t => { const i = PIN.indexOf(t); return i < 0 ? 99 : i; };
   rows.sort((a, b) => pin(a.t) - pin(b.t) || (b.pct ?? -1e9) - (a.pct ?? -1e9));   // SPY、QQQ 固定在最上面，其余按涨跌% 从高到低，没有数据的排最后
   const row = x => `<div class="wrow" onclick="openChart('${x.t}')"><b>${x.t}</b>
-    ${x.px == null ? '<span style="color:#bbb">—</span><span style="color:#bbb">生成中</span>'
+    ${x.px == null ? `<span style="color:#bbb">—</span><span style="color:#bbb">${x.old ? "更新中" : "生成中"}</span>`
       : `<span>${x.px.toFixed(2)}</span><span class="${x.pct >= 0 ? "bull" : "bear"}">${x.pct >= 0 ? "+" : ""}${x.pct.toFixed(2)}%</span>`}
     <span class="g" title="加到分组" onclick="event.stopPropagation();moveSym('${x.t}', this)">⇄</span>
     <span class="x" title="移除" onclick="event.stopPropagation();removeSym('${x.t}')">✕</span></div>`;
