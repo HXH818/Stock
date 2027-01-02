@@ -1,3 +1,4 @@
+AAPL
 AMD
 ANT
 APLD
