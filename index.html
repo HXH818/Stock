@@ -1078,8 +1078,21 @@ let lwChart = null, chartLines = null;   // chartLines：持仓页打开图表�
 function openChart(t){
   if (!t) return;
   fetch(`charts/${t}.json?t=` + Date.now()).then(r => { if (!r.ok) throw 0; return r.json(); })
-    .then(d => { if (chartLines) { d.lines = chartLines; chartLines = null; } showView("bbi"); showFrame(d, d.frames ? Object.keys(d.frames)[0] : null); })
+    .then(d => { if (chartLines) { d.lines = chartLines; chartLines = null; } showView("bbi"); showFrame(d, d.frames ? Object.keys(d.frames)[0] : null); staleNote(d); })
     .catch(() => setSymbol(t));
+}
+/* 不在关注 / 持仓里的股票，后台不再更新它的图（旧文件 10 天后自动删除）：
+   最后一根日线和今天之间隔了 2 个以上工作日，就在图上方标出来，免得把旧数据当成最新的 */
+function staleNote(d){
+  const f = d.frames ? (d.frames["日线"] || Object.values(d.frames)[0]) : d, last = f && f.d && f.d[f.d.length - 1];
+  if (typeof last !== "string") return;
+  const today = todayNY(); let gap = 0;
+  for (let t = new Date(last + "T12:00:00Z"); ; ) {
+    t.setUTCDate(t.getUTCDate() + 1); const s = t.toISOString().slice(0, 10);
+    if (s >= today) break; if (t.getUTCDay() % 6) gap++;
+  }
+  if (gap >= 2) $("bcInfo").insertAdjacentHTML("afterbegin",
+    `<b style="color:#c62828;margin-right:10px" title="这只股票不在关注 / 持仓里，后台已停止更新；最新行情请点右上角 TradingView">⚠ 旧数据，停在 ${last.slice(5)}</b>`);
 }
 let haOn; try { haOn = localStorage.getItem("ha") === "1"; } catch(e){ haOn = false; }   // 平均K线（Heikin-Ashi）开关，记住上次的选择
 let jgOn; try { jgOn = localStorage.getItem("jg") === "1"; } catch(e){ jgOn = false; }   // “机构控盘”副图开关
@@ -1407,11 +1420,15 @@ async function loadHold(){
   syncHoldings();
   fetch("data.json?t=" + Date.now()).then(r => r.json()).then(d => $("holdUpd").textContent = d.updated).catch(() => {});
   const [rowsL, rowsS] = await Promise.all([holdRows("L"), holdRows("S")]);
-  const missing = [...new Set([...rowsL, ...rowsS].filter(x => !x.a).map(x => x.h.t))];
+  // 要补进 tracked.txt 的：还没有数据的，以及有旧图但已不在 tracked.txt 里（后台不再更新）的持仓 / 期权
+  const trk = await fetch("tracked.txt?t=" + Date.now()).then(r => r.ok ? r.text() : "").catch(() => "");
+  const inTrk = new Set(trk.split(/\s+/).map(x => x.trim().toUpperCase()).filter(Boolean));
+  const missing = [...new Set([...[...rowsL, ...rowsS].filter(x => !x.a).map(x => x.h.t),
+    ...(trk ? [...holds, ...shorts, ...opts].map(h => h.t).filter(t => !inTrk.has(t)) : [])])];
   if (missing.length && !syncTried) {
     syncTried = true;
     const res = await ghTrack(missing).catch(e => "err:" + e.message);
-    $("holdMsg").textContent = res === "noToken" ? `${missing.join("、")} 还没有数据：请在 ⚙ 设置里填 GitHub 令牌` :
+    $("holdMsg").textContent = res === "noToken" ? `${missing.join("、")} 没有数据或已停止更新：请在 ⚙ 设置里填 GitHub 令牌，之后会自动加入后台更新` :
       res.startsWith("err") ? `同步 ${missing.join("、")} 失败（${res.slice(4)}），请检查令牌权限` : `已提交 ${missing.join("、")}，正在生成数据，约 1–2 分钟后刷新本页`;
   }
   // 小计：做多 = 市值 / 盈亏；做空 = 开仓金额 / 盈亏；盈亏% = 盈亏 ÷ 开仓金额
